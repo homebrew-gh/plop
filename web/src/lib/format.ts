@@ -39,6 +39,31 @@ export function makeExternalId(prefix = 'web'): string {
   return `${prefix}:${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 }
 
+export const MAX_UPLOAD_BYTES = 64 * 1024 * 1024
+
+export function inferUploadMime(name: string, type: string): string {
+  const trimmed = type.trim()
+  if (trimmed) return trimmed
+  const lower = name.toLowerCase()
+  if (lower.endsWith('.md') || lower.endsWith('.markdown')) return 'text/markdown'
+  if (lower.endsWith('.csv')) return 'text/csv'
+  if (lower.endsWith('.json')) return 'application/json'
+  if (lower.endsWith('.txt') || lower.endsWith('.log')) return 'text/plain'
+  if (lower.endsWith('.pdf')) return 'application/pdf'
+  return 'application/octet-stream'
+}
+
+export function hasPdfHeader(bytes: Uint8Array): boolean {
+  return (
+    bytes.length >= 5 &&
+    bytes[0] === 0x25 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x44 &&
+    bytes[3] === 0x46 &&
+    bytes[4] === 0x2d
+  )
+}
+
 /**
  * D4 Option A: Resolve target_app + relative target_path against user-saved base URLs.
  * Refuses non-http(s) base URLs, protocol-relative paths (`//`), schemes (`://`),

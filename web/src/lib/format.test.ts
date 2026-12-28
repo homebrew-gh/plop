@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseCsv, parseSafeMarkdown, resolveReviewUrl, slugify } from './format'
+import { hasPdfHeader, inferUploadMime, parseCsv, parseSafeMarkdown, resolveReviewUrl, slugify } from './format'
 
 describe('resolveReviewUrl', () => {
   const urls = {
@@ -71,5 +71,27 @@ describe('slugify', () => {
   it('normalizes names into Plop tag slugs', () => {
     expect(slugify('Roof Compare 2026!')).toBe('roof-compare-2026')
     expect(slugify('  #Paycheck  ')).toBe('paycheck')
+  })
+})
+
+describe('inferUploadMime', () => {
+  it('prefers non-empty browser MIME types and falls back by extension', () => {
+    expect(inferUploadMime('notes.md', 'text/plain')).toBe('text/plain')
+    expect(inferUploadMime('notes.md', '')).toBe('text/markdown')
+    expect(inferUploadMime('report.CSV', ' ')).toBe('text/csv')
+    expect(inferUploadMime('data.json', '')).toBe('application/json')
+    expect(inferUploadMime('app.log', '')).toBe('text/plain')
+    expect(inferUploadMime('stub.pdf', '')).toBe('application/pdf')
+    expect(inferUploadMime('blob.bin', '')).toBe('application/octet-stream')
+  })
+})
+
+describe('hasPdfHeader', () => {
+  it('accepts %PDF- magic bytes and rejects fake HTML/text bytes', () => {
+    const enc = new TextEncoder()
+    expect(hasPdfHeader(enc.encode('%PDF-1.4\n'))).toBe(true)
+    expect(hasPdfHeader(enc.encode('<html><script>alert(1)</script></html>'))).toBe(false)
+    expect(hasPdfHeader(enc.encode('%PDF'))).toBe(false)
+    expect(hasPdfHeader(new Uint8Array())).toBe(false)
   })
 })

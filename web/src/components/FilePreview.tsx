@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Download, ExternalLink, FileText } from 'lucide-react'
-import { fetchFileText } from '../lib/api'
-import { formatBytes, parseCsv } from '../lib/format'
+import { fetchFileBlob, fetchFileText } from '../lib/api'
+import { formatBytes, hasPdfHeader, parseCsv } from '../lib/format'
 import type { FileMeta } from '../lib/types'
 import { SafeMarkdown } from './SafeMarkdown'
 
@@ -24,6 +24,11 @@ export function FilePreview({ file, viewUrl, downloadUrl, onCopyText }: FilePrev
   const [text, setText] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+
+  const [pdfUrl, setPdfUrl] = useState<string | null>(null)
+  const [pdfInvalid, setPdfInvalid] = useState(false)
+  const [pdfLoading, setPdfLoading] = useState(false)
+  const [pdfError, setPdfError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!isText) {
@@ -52,6 +57,47 @@ export function FilePreview({ file, viewUrl, downloadUrl, onCopyText }: FilePrev
     }
   }, [viewUrl, isText, onCopyText])
 
+  useEffect(() => {
+    if (!isPdf) {
+      setPdfUrl(null)
+      setPdfInvalid(false)
+      setPdfError(null)
+      setPdfLoading(false)
+      return
+    }
+    let alive = true
+    let created: string | null = null
+    setPdfLoading(true)
+    setPdfError(null)
+    setPdfInvalid(false)
+    setPdfUrl(null)
+
+    fetchFileBlob(viewUrl)
+      .then(async (raw) => {
+        const head = new Uint8Array(await raw.slice(0, 5).arrayBuffer())
+        if (!alive) return
+        if (!hasPdfHeader(head)) {
+          setPdfInvalid(true)
+          return
+        }
+        const pdfBlob = new Blob([raw], { type: 'application/pdf' })
+        created = URL.createObjectURL(pdfBlob)
+        setPdfUrl(created)
+      })
+      .catch((err) => {
+        if (!alive) return
+        setPdfError(err instanceof Error ? err.message : 'Unable to load PDF')
+      })
+      .finally(() => {
+        if (alive) setPdfLoading(false)
+      })
+
+    return () => {
+      alive = false
+      if (created) URL.revokeObjectURL(created)
+    }
+  }, [viewUrl, isPdf])
+
   if (isImage) {
     return (
       <div className="preview-box">
@@ -68,7 +114,7 @@ export function FilePreview({ file, viewUrl, downloadUrl, onCopyText }: FilePrev
             {file.name} · {formatBytes(file.bytes)}
           </span>
           <div className="row">
-            <a className="btn btn-sm" href={viewUrl} target="_blank" rel="noopener noreferrer">
+            <a className="btn btn-sm" href={pdfUrl ?? viewUrl} target="_blank" rel="noopener noreferrer">
               <ExternalLink size={13} /> Open PDF
             </a>
             <a className="btn btn-sm btn-secondary" href={downloadUrl} download={file.name}>
@@ -76,7 +122,31 @@ export function FilePreview({ file, viewUrl, downloadUrl, onCopyText }: FilePrev
             </a>
           </div>
         </div>
-        <iframe title={file.name} src={viewUrl} className="preview-pdf" sandbox="" />
+        {pdfLoading && <div className="preview-box muted small">Loading PDF preview…</div>}
+        {pdfError && <div className="callout callout-err">{pdfError}</div>}
+        {pdfInvalid && (
+          <div className="callout callout-warn between" style={{ flexWrap: 'wrap', alignItems: 'center' }}>
+            <span>
+              This file does not start with a valid PDF header (<code>%PDF-</code>). Download it to inspect safely.
+            </span>
+            <a className="btn btn-sm btn-secondary" href={downloadUrl} download={file.name}>
+              <Download size={13} /> Download
+            </a>
+          </div>
+        )}
+        {pdfUrl && (
+          <object data={pdfUrl} type="application/pdf" className="preview-pdf" aria-label={file.name}>
+            <div className="empty-state">
+              <FileText size={26} />
+              <p className="small muted" style={{ margin: 0 }}>
+                Inline PDF preview is unavailable in this browser.
+              </p>
+              <a className="btn btn-sm btn-secondary" href={downloadUrl} download={file.name}>
+                <Download size={13} /> Download PDF
+              </a>
+            </div>
+          </object>
+        )}
       </div>
     )
   }

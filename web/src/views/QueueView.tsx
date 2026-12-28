@@ -25,9 +25,16 @@ import {
   restoreJob,
   retryJob,
   reviewDoneJob,
-  uploadJobFile,
+  uploadHouseholdFile,
 } from '../lib/api'
-import { formatBytes, formatRelativeTime, makeExternalId, resolveReviewUrl } from '../lib/format'
+import {
+  formatBytes,
+  formatRelativeTime,
+  inferUploadMime,
+  makeExternalId,
+  MAX_UPLOAD_BYTES,
+  resolveReviewUrl,
+} from '../lib/format'
 import type { FileMeta, Job, JobStatus, Tag, Visibility } from '../lib/types'
 import { FilePreview } from '../components/FilePreview'
 import { MicButton } from '../components/MicButton'
@@ -84,6 +91,7 @@ export function QueueView({
   const [note, setNote] = useState('')
   const [vis, setVis] = useState<Visibility>('private')
   const [submitting, setSubmitting] = useState(false)
+  const [uploadProgress, setUploadProgress] = useState<string | null>(null)
   const [actionBusy, setActionBusy] = useState(false)
   const [showInstr, setShowInstr] = useState(false)
   const [showSnap, setShowSnap] = useState(false)
@@ -129,6 +137,14 @@ export function QueueView({
     if (!list) return
     const next = [...files]
     for (const f of Array.from(list)) {
+      if (f.size === 0) {
+        onError(`Empty file "${f.name}" cannot be uploaded.`)
+        continue
+      }
+      if (f.size > MAX_UPLOAD_BYTES) {
+        onError(`"${f.name}" exceeds the 64 MB per-file limit.`)
+        continue
+      }
       if (!next.some((x) => x.name === f.name && x.size === f.size)) {
         next.push(f)
       }
@@ -149,16 +165,27 @@ export function QueueView({
       return
     }
     setSubmitting(true)
+    setUploadProgress(null)
     try {
+      const uploadedFiles: { sha256: string; name: string; display_mime: string }[] = []
+      for (let i = 0; i < files.length; i++) {
+        const f = files[i]
+        setUploadProgress(`Uploading ${i + 1}/${files.length}…`)
+        const res = await uploadHouseholdFile(household, f)
+        uploadedFiles.push({
+          sha256: res.sha256,
+          name: f.name,
+          display_mime: inferUploadMime(f.name, f.type),
+        })
+      }
+      setUploadProgress('Plopping…')
       const created = await createJob(household, {
         tag_id: tagId,
         note: note.trim(),
         visibility: vis,
         external_id: makeExternalId('web'),
+        ...(uploadedFiles.length > 0 ? { files: uploadedFiles } : {}),
       })
-      for (const f of files) {
-        await uploadJobFile(household, created.id, f)
-      }
       setFiles([])
       setNote('')
       setSelectedId(created.id)
@@ -168,6 +195,7 @@ export function QueueView({
       onError(err instanceof Error ? err.message : 'Failed to create job')
     } finally {
       setSubmitting(false)
+      setUploadProgress(null)
     }
   }
 
@@ -381,7 +409,7 @@ export function QueueView({
             </button>
           </div>
           <button id="plop-submit-btn" type="submit" className="btn btn-primary" disabled={submitting}>
-            <Send size={15} /> {submitting ? 'Plopping…' : 'Plop It'}
+            <Send size={15} /> {submitting ? (uploadProgress ?? 'Plopping…') : 'Plop It'}
           </button>
         </div>
       </form>

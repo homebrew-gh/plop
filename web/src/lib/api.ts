@@ -13,6 +13,7 @@ import type {
   UserProfile,
   Visibility,
 } from './types'
+import { inferUploadMime } from './format'
 
 export class ApiError extends Error {
   status: number
@@ -137,6 +138,18 @@ export const listJobs = async (slug: string, status?: string): Promise<Job[]> =>
 export const getJob = (slug: string, id: string) =>
   request<Job>(`/api/v1/households/${enc(slug)}/jobs/${enc(id)}`)
 
+export const uploadHouseholdFile = (slug: string, file: File) => {
+  const mime = inferUploadMime(file.name, file.type)
+  return request<{ sha256: string; bytes: number; mime: string }>(
+    `/api/v1/households/${enc(slug)}/files`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': mime },
+      body: file,
+    },
+  )
+}
+
 export const createJob = (
   slug: string,
   input: {
@@ -145,11 +158,12 @@ export const createJob = (
     visibility: Visibility
     max_attempts?: number
     external_id?: string
+    files?: { sha256: string; name: string; display_mime?: string }[]
   },
 ) => jsonReq<Job>('POST', `/api/v1/households/${enc(slug)}/jobs`, input)
 
 export const uploadJobFile = (slug: string, jobId: string, file: File) => {
-  const mime = file.type || (file.name.toLowerCase().endsWith('.md') ? 'text/markdown' : 'application/octet-stream')
+  const mime = inferUploadMime(file.name, file.type)
   const qs = new URLSearchParams({ name: file.name, mime })
   return request<FileMeta>(`/api/v1/households/${enc(slug)}/jobs/${enc(jobId)}/files?${qs.toString()}`, {
     method: 'POST',
@@ -202,6 +216,12 @@ export const fetchFileText = async (url: string): Promise<string> => {
   const res = await fetch(url, { credentials: 'same-origin' })
   if (!res.ok) throw new ApiError(res.status, `Could not load file (${res.status})`)
   return res.text()
+}
+
+export const fetchFileBlob = async (url: string): Promise<Blob> => {
+  const res = await fetch(url, { credentials: 'same-origin' })
+  if (!res.ok) throw new ApiError(res.status, `Could not load file (${res.status})`)
+  return res.blob()
 }
 
 // ---- Tokens, Policies & Webhooks ----
