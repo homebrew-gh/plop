@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Plop App Icon">
+  <title>Plop App Icon</title>
+  <!-- Start9 app icon squircle -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="#FDF8F1" stroke="#DDD0BE" stroke-width="3"/>
+
+  <g transform="translate(12 12) scale(1.625)">
+    <!-- Pond Teal concentric water ripples -->
+    <path d="M8.5 34.5 C6 38.5 6 43.5 8.5 47.5" fill="none" stroke="#0D9488" stroke-width="2" stroke-linecap="round"/>
+    <path d="M4.5 31.5 C1.2 37.5 1.2 44.5 4.5 50.5" fill="none" stroke="#0D9488" stroke-width="1.8" stroke-linecap="round"/>
+    <path d="M55.5 34.5 C58 38.5 58 43.5 55.5 47.5" fill="none" stroke="#0D9488" stroke-width="2" stroke-linecap="round"/>
+    <path d="M59.5 31.5 C62.8 37.5 62.8 44.5 59.5 50.5" fill="none" stroke="#0D9488" stroke-width="1.8" stroke-linecap="round"/>
+
+    <!-- Folder back tab -->
+    <path d="M13.5 24 C13.5 22.3 14.8 21 16.5 21 H26 L29.5 24.5 H47.5 C49.2 24.5 50.5 25.8 50.5 27.5 V34 H13.5 Z" fill="#EA580C" stroke="#1D2D27" stroke-width="2.4" stroke-linejoin="round"/>
+
+    <!-- Matcha frog outer silhouette -->
+    <g stroke="#1D2D27" stroke-width="4.8" stroke-linejoin="round" stroke-linecap="round" fill="#1D2D27">
+      <circle cx="24" cy="18.2" r="5.6"/>
+      <circle cx="40" cy="18.2" r="5.6"/>
+      <path d="M19.2 28.5 C19.2 19.2 24.6 14.6 32 14.6 C39.4 14.6 44.8 19.2 44.8 28.5 Z"/>
+    </g>
+    <g fill="#2E9E5B">
+      <circle cx="24" cy="18.2" r="5.6"/>
+      <circle cx="40" cy="18.2" r="5.6"/>
+      <path d="M19.2 28.5 C19.2 19.2 24.6 14.6 32 14.6 C39.4 14.6 44.8 19.2 44.8 28.5 Z"/>
+    </g>
+
+    <!-- Frog eyes & smile -->
+    <circle cx="24" cy="18.2" r="3.2" fill="#FFFFFF"/>
+    <circle cx="24" cy="18.2" r="1.75" fill="#1D2D27"/>
+    <circle cx="23.3" cy="17.4" r="0.65" fill="#FFFFFF"/>
+    <circle cx="40" cy="18.2" r="3.2" fill="#FFFFFF"/>
+    <circle cx="40" cy="18.2" r="1.75" fill="#1D2D27"/>
+    <circle cx="39.3" cy="17.4" r="0.65" fill="#FFFFFF"/>
+    <path d="M28.4 23.2 Q32 26.2 35.6 23.2" fill="none" stroke="#1D2D27" stroke-width="2.1" stroke-linecap="round"/>
+
+    <!-- Koi Tangerine front folder pocket -->
+    <path d="M11.5 31 C11.5 29.3 12.8 28 14.5 28 H29.5 L32.8 25 H49.5 C51.2 25 52.5 26.3 52.5 28 L51 48 C50.8 49.7 49.5 51 47.8 51 H16.2 C14.5 51 13.2 49.7 13 48 Z" fill="#F97316" stroke="#1D2D27" stroke-width="2.5" stroke-linejoin="round"/>
+
+    <!-- Subtle warm top rim highlight -->
+    <path d="M15 30.2 H28.8 L32.1 27.2 H48.6" fill="none" stroke="#FDBA74" stroke-width="1.6" stroke-linecap="round" opacity="0.85"/>
+
+    <!-- Frog paws resting over the folder rim -->
+    <path d="M18.2 28.8 C18.2 26.9 19.9 25.8 22 25.8 C24.1 25.8 25.8 26.9 25.8 28.8 C25.8 30.6 24.4 31.6 22 31.6 C19.6 31.6 18.2 30.6 18.2 28.8 Z" fill="#2E9E5B" stroke="#1D2D27" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M20.7 29.2 V31 M23.3 29.2 V31" fill="none" stroke="#1D2D27" stroke-width="1.4" stroke-linecap="round"/>
+    <path d="M38.2 28.8 C38.2 26.9 39.9 25.8 42 25.8 C44.1 25.8 45.8 26.9 45.8 28.8 C45.8 30.6 44.4 31.6 42 31.6 C39.6 31.6 38.2 30.6 38.2 28.8 Z" fill="#2E9E5B" stroke="#1D2D27" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M40.7 29.2 V31 M43.3 29.2 V31" fill="none" stroke="#1D2D27" stroke-width="1.4" stroke-linecap="round"/>
+  </g>
+</svg>
