@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { hasPdfHeader, inferUploadMime, parseCsv, parseSafeMarkdown, resolveReviewUrl, slugify } from './format'
+import {
+  hasPdfHeader,
+  inferUploadMime,
+  makePastedFilename,
+  parseCsv,
+  parseHashToken,
+  parseSafeMarkdown,
+  resolveReviewUrl,
+  slugify,
+} from './format'
 
 describe('resolveReviewUrl', () => {
   const urls = {
@@ -93,5 +102,24 @@ describe('hasPdfHeader', () => {
     expect(hasPdfHeader(enc.encode('<html><script>alert(1)</script></html>'))).toBe(false)
     expect(hasPdfHeader(enc.encode('%PDF'))).toBe(false)
     expect(hasPdfHeader(new Uint8Array())).toBe(false)
+  })
+})
+
+describe('parseHashToken', () => {
+  it('extracts hash token only on matching path', () => {
+    expect(parseHashToken('/reset-password', '#token=abc123', '/reset-password')).toBe('abc123')
+    expect(parseHashToken('/reset-password/', '#token=xyz&x=1', '/reset-password')).toBe('xyz')
+    expect(parseHashToken('/invite', '#token=abc123', '/reset-password')).toBeNull()
+    expect(parseHashToken('/reset-password', '', '/reset-password')).toBeNull()
+    expect(parseHashToken('/reset-password', '#token=   ', '/reset-password')).toBeNull()
+  })
+})
+
+describe('makePastedFilename', () => {
+  it('generates timestamped filenames with MIME-derived extension', () => {
+    const dt = new Date(2026, 11, 28, 15, 5, 9)
+    expect(makePastedFilename('image/png', dt)).toBe('pasted-20261228-150509.png')
+    expect(makePastedFilename('image/jpeg; charset=utf-8', dt)).toBe('pasted-20261228-150509.jpg')
+    expect(makePastedFilename('application/octet-stream', dt)).toBe('pasted-20261228-150509.bin')
   })
 })

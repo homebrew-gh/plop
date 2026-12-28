@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Code2, Lock, Pin, Plus, Save, Trash2 } from 'lucide-react'
+import { Code2, Lock, Pin, Plus, Save, Sparkles, Trash2 } from 'lucide-react'
 import { deleteTag, restoreTag, updateTag } from '../lib/api'
+import { seedStarterTags } from '../lib/starterTags'
 import type { Tag, Visibility } from '../lib/types'
 import { MicButton } from '../components/MicButton'
 import { TagModal } from '../components/TagModal'
@@ -170,9 +171,35 @@ export function TagsView({
           <img src="/logo.svg" alt="" style={{ width: 52, height: 52 }} />
           <strong>No tags yet</strong>
           <span className="small">Create a tag like #paycheck, #warranty, or #summarize to reuse instructions.</span>
-          <button type="button" className="btn btn-primary" onClick={() => setShowModal(true)}>
-            <Plus size={15} /> Create your first tag
-          </button>
+          <div className="row-wrap" style={{ justifyContent: 'center' }}>
+            <button type="button" className="btn btn-primary" onClick={() => setShowModal(true)}>
+              <Plus size={15} /> Create your first tag
+            </button>
+            <button
+              id="tags-seed-starters"
+              type="button"
+              className="btn"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true)
+                try {
+                  const created = await seedStarterTags(household, tags)
+                  await onRefresh()
+                  onToast(
+                    created.length > 0
+                      ? `Added ${created.map((t) => `#${t.slug}`).join(', ')}.`
+                      : 'Starter tags already exist.',
+                  )
+                } catch (err) {
+                  onError(err instanceof Error ? err.message : 'Failed to add starter tags')
+                } finally {
+                  setBusy(false)
+                }
+              }}
+            >
+              <Sparkles size={14} /> Add Starter Tags (#paycheck, #warranty, #summarize)
+            </button>
+          </div>
         </div>
       ) : (
         <div className="split">

@@ -4,6 +4,7 @@ import {
   Copy,
   KeyRound,
   Mic,
+  Pencil,
   Plus,
   ShieldCheck,
   Trash2,
@@ -19,6 +20,7 @@ import {
   putPreferences,
   revokeToken,
   updatePolicy,
+  updateWebhook,
 } from '../lib/api'
 import { formatRelativeTime } from '../lib/format'
 import type {
@@ -144,12 +146,51 @@ export function SafetyView({
   const [pingingId, setPingingId] = useState<string | null>(null)
   const [deleteWhId, setDeleteWhId] = useState<string | null>(null)
   const [deleteWhPw, setDeleteWhPw] = useState('')
+  const [editWhId, setEditWhId] = useState<string | null>(null)
+  const [editWhLabel, setEditWhLabel] = useState('')
+  const [editWhUrl, setEditWhUrl] = useState('')
+  const [editWhEnabled, setEditWhEnabled] = useState(true)
+  const [editWhSecret, setEditWhSecret] = useState('')
+  const [editWhPw, setEditWhPw] = useState('')
 
   useEffect(() => {
     if (!whTokenId && workerPolicies.length > 0) {
       setWhTokenId(workerPolicies[0].token_id)
     }
   }, [workerPolicies, whTokenId])
+
+  const openEditWebhook = (w: AgentWebhook) => {
+    setEditWhId(w.id)
+    setEditWhLabel(w.label)
+    setEditWhUrl(w.url)
+    setEditWhEnabled(w.enabled)
+    setEditWhSecret('')
+    setEditWhPw('')
+  }
+
+  const handleSaveEditWh = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!editWhId) return
+    setWhBusy(true)
+    try {
+      await updateWebhook(household, editWhId, {
+        label: editWhLabel.trim(),
+        url: editWhUrl.trim(),
+        enabled: editWhEnabled,
+        ...(editWhSecret ? { secret: editWhSecret } : {}),
+        current_password: editWhPw,
+      })
+      setEditWhId(null)
+      setEditWhSecret('')
+      setEditWhPw('')
+      await onRefresh()
+      onToast('Webhook updated.')
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'Failed to update webhook')
+    } finally {
+      setWhBusy(false)
+    }
+  }
 
   const handleCreateWebhook = async (e: FormEvent) => {
     e.preventDefault()
@@ -444,6 +485,7 @@ export function SafetyView({
                 <div className="stack-sm" style={{ gap: 3 }}>
                   <div className="row-wrap">
                     <strong>{w.label}</strong>
+                    {!w.enabled && <span className="pill pill-neutral">Paused</span>}
                     {w.last_status && (
                       <span
                         className={`pill ${w.last_status.startsWith('ok') ? 'pill-success' : 'pill-warning'}`}
@@ -464,6 +506,13 @@ export function SafetyView({
                     onClick={() => handlePing(w.id)}
                   >
                     {pingingId === w.id ? 'Pinging…' : 'Test Ping'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => openEditWebhook(w)}
+                  >
+                    <Pencil size={13} /> Edit
                   </button>
                   <button
                     type="button"
@@ -699,6 +748,92 @@ export function SafetyView({
               </form>
             )}
           </div>
+        </div>
+      )}
+
+      {/* Edit Webhook Step-up Modal */}
+      {editWhId && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Edit wake webhook">
+          <form className="modal-card" style={{ maxWidth: 480 }} onSubmit={handleSaveEditWh}>
+            <div className="between">
+              <h3>Edit wake webhook</h3>
+              <button
+                type="button"
+                className="btn btn-icon btn-ghost"
+                onClick={() => {
+                  setEditWhId(null)
+                  setEditWhSecret('')
+                  setEditWhPw('')
+                }}
+                aria-label="Close"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <label className="field">
+              <span className="field-label">Label</span>
+              <input
+                className="input"
+                value={editWhLabel}
+                onChange={(e) => setEditWhLabel(e.target.value)}
+                required
+              />
+            </label>
+            <label className="field">
+              <span className="field-label">Webhook URL</span>
+              <input
+                className="input mono"
+                value={editWhUrl}
+                onChange={(e) => setEditWhUrl(e.target.value)}
+                required
+              />
+            </label>
+            <label className="row small" style={{ cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={editWhEnabled}
+                onChange={(e) => setEditWhEnabled(e.target.checked)}
+              />
+              Enabled (uncheck to pause wake delivery)
+            </label>
+            <label className="field">
+              <span className="field-label">New Shared Secret (leave blank to keep current)</span>
+              <input
+                type="password"
+                className="input mono"
+                minLength={8}
+                placeholder="••••••••"
+                value={editWhSecret}
+                onChange={(e) => setEditWhSecret(e.target.value)}
+              />
+            </label>
+            <label className="field">
+              <span className="field-label">Current Password (step-up)</span>
+              <input
+                type="password"
+                className="input"
+                value={editWhPw}
+                onChange={(e) => setEditWhPw(e.target.value)}
+                required
+              />
+            </label>
+            <div className="row" style={{ justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  setEditWhId(null)
+                  setEditWhSecret('')
+                  setEditWhPw('')
+                }}
+              >
+                Cancel
+              </button>
+              <button type="submit" className="btn btn-sm btn-primary" disabled={whBusy}>
+                {whBusy ? 'Saving…' : 'Save Changes'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

@@ -2,14 +2,17 @@ import type {
   AgentPolicy,
   AgentWebhook,
   AppPreferences,
+  ChangesResponse,
   Drop,
   FileMeta,
   Household,
+  Invitation,
   Job,
   MintedToken,
   PreferencesResponse,
   Tag,
   TagInput,
+  TrustedDevice,
   UserProfile,
   Visibility,
 } from './types'
@@ -320,3 +323,71 @@ export const transcribeAudio = async (blob: Blob, filename = 'dictation.webm'): 
   })
   return r.text ?? ''
 }
+
+// ---- Change Feed & Job Edit ----
+export const getChanges = (
+  slug: string,
+  opts: { cursor?: string; start?: 'now'; limit?: number } = {},
+) => {
+  const qs = new URLSearchParams()
+  if (opts.cursor) qs.set('cursor', opts.cursor)
+  if (opts.start) qs.set('start', opts.start)
+  if (opts.limit != null) qs.set('limit', String(opts.limit))
+  const suffix = qs.toString() ? `?${qs.toString()}` : ''
+  return request<ChangesResponse>(`/api/v1/households/${enc(slug)}/changes${suffix}`)
+}
+
+export const updateJob = (
+  slug: string,
+  id: string,
+  expected_version: number,
+  input: { note?: string; max_attempts?: number },
+) =>
+  jsonReq<Job>('PATCH', `/api/v1/households/${enc(slug)}/jobs/${enc(id)}`, {
+    expected_version,
+    ...input,
+  })
+
+// ---- Account, Password Reset, Devices & Invitations ----
+export const patchProfile = (input: {
+  display_name?: string
+  password?: string
+  current_password?: string
+}) => jsonReq<{ status: string }>('PATCH', '/api/v1/me/profile', input)
+
+export const confirmPasswordReset = (token: string, new_password: string) =>
+  jsonReq<{ status: string }>('POST', '/api/v1/auth/password-reset/confirm', {
+    token,
+    new_password,
+  })
+
+export const listDevices = async (): Promise<TrustedDevice[]> => {
+  const r = await request<{ devices: TrustedDevice[] }>('/api/v1/me/devices')
+  return r.devices ?? []
+}
+
+export const revokeDevice = (id: string) =>
+  request<void>(`/api/v1/me/devices/${enc(id)}`, { method: 'DELETE' })
+
+export const listInvitations = async (slug: string): Promise<Invitation[]> => {
+  const r = await request<{ invitations: Invitation[] }>(
+    `/api/v1/households/${enc(slug)}/invitations`,
+  )
+  return r.invitations ?? []
+}
+
+export const createInvitation = (
+  slug: string,
+  input: { email?: string; npub?: string; role: 'owner' | 'contributor' | 'reader' },
+) => jsonReq<Invitation>('POST', `/api/v1/households/${enc(slug)}/invitations`, input)
+
+export const revokeInvitation = (slug: string, id: string) =>
+  request<void>(`/api/v1/households/${enc(slug)}/invitations/${enc(id)}`, { method: 'DELETE' })
+
+export const acceptInvitation = (input: {
+  token: string
+  username?: string
+  display_name?: string
+  password?: string
+  remember_device?: boolean
+}) => jsonReq<{ status: string; household?: string }>('POST', '/api/v1/invitations/accept', input)

@@ -64,6 +64,48 @@ export function hasPdfHeader(bytes: Uint8Array): boolean {
   )
 }
 
+export function parseHashToken(
+  pathname: string,
+  hash: string,
+  expectedPath: string,
+): string | null {
+  const normPath = pathname.replace(/\/+$/, '') || '/'
+  if (normPath !== expectedPath) return null
+  const raw = hash.startsWith('#') ? hash.slice(1) : hash
+  if (!raw) return null
+  const params = new URLSearchParams(raw)
+  const token = params.get('token')?.trim()
+  return token || null
+}
+
+const MIME_EXT: Record<string, string> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+  'application/pdf': 'pdf',
+  'text/plain': 'txt',
+  'text/markdown': 'md',
+  'text/csv': 'csv',
+  'application/json': 'json',
+}
+
+export function makePastedFilename(mime: string, now: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const stamp = [
+    now.getFullYear(),
+    pad(now.getMonth() + 1),
+    pad(now.getDate()),
+    '-',
+    pad(now.getHours()),
+    pad(now.getMinutes()),
+    pad(now.getSeconds()),
+  ].join('')
+  const key = mime.split(';')[0].trim().toLowerCase()
+  const ext = MIME_EXT[key] ?? 'bin'
+  return `pasted-${stamp}.${ext}`
+}
+
 /**
  * D4 Option A: Resolve target_app + relative target_path against user-saved base URLs.
  * Refuses non-http(s) base URLs, protocol-relative paths (`//`), schemes (`://`),

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react'
 import {
   CheckCircle2,
   ChevronDown,
@@ -7,10 +7,13 @@ import {
   ExternalLink,
   Eye,
   FileText,
+  Pencil,
   Plus,
   RefreshCw,
   RotateCcw,
+  Save,
   Send,
+  Sparkles,
   Trash2,
   Upload,
   X,
@@ -25,6 +28,7 @@ import {
   restoreJob,
   retryJob,
   reviewDoneJob,
+  updateJob,
   uploadHouseholdFile,
 } from '../lib/api'
 import {
@@ -32,9 +36,11 @@ import {
   formatRelativeTime,
   inferUploadMime,
   makeExternalId,
+  makePastedFilename,
   MAX_UPLOAD_BYTES,
   resolveReviewUrl,
 } from '../lib/format'
+import { seedStarterTags } from '../lib/starterTags'
 import type { FileMeta, Job, JobStatus, Tag, Visibility } from '../lib/types'
 import { FilePreview } from '../components/FilePreview'
 import { MicButton } from '../components/MicButton'
@@ -84,6 +90,7 @@ export function QueueView({
   onError,
 }: QueueViewProps) {
   const [filter, setFilter] = useState('all')
+  const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [files, setFiles] = useState<File[]>([])
   const [dragging, setDragging] = useState(false)
@@ -92,6 +99,9 @@ export function QueueView({
   const [vis, setVis] = useState<Visibility>('private')
   const [submitting, setSubmitting] = useState(false)
   const [uploadProgress, setUploadProgress] = useState<string | null>(null)
+  const [seedingTags, setSeedingTags] = useState(false)
+  const [editingNote, setEditingNote] = useState(false)
+  const [draftNote, setDraftNote] = useState('')
   const [actionBusy, setActionBusy] = useState(false)
   const [showInstr, setShowInstr] = useState(false)
   const [showSnap, setShowSnap] = useState(false)
@@ -115,10 +125,24 @@ export function QueueView({
 
   const selectedTag = useMemo(() => tags.find((t) => t.id === tagId) ?? null, [tags, tagId])
 
-  const filteredJobs = useMemo(
-    () => (filter === 'all' ? jobs : jobs.filter((j) => j.status === filter)),
-    [jobs, filter],
-  )
+  const filteredJobs = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return jobs.filter((j) => {
+      if (filter !== 'all' && j.status !== filter) return false
+      if (!q) return true
+      const haystack = [
+        j.tag_slug_snapshot ?? '',
+        j.note,
+        j.result_summary ?? '',
+        j.target_app ?? '',
+        j.error_message ?? '',
+        ...j.files.map((f) => f.name),
+      ]
+        .join(' ')
+        .toLowerCase()
+      return haystack.includes(q)
+    })
+  }, [jobs, filter, query])
 
   const activeJob = useMemo(() => {
     if (selectedId) {
@@ -128,28 +152,106 @@ export function QueueView({
     return filteredJobs[0] ?? null
   }, [filteredJobs, selectedId])
 
+  useEffect(() => {
+    setEditingNote(false)
+    setDraftNote(activeJob?.note ?? '')
+  }, [activeJob?.id, activeJob?.note])
+
   const pickTag = (t: Tag | null) => {
     setTagId(t ? t.id : null)
     if (t) setVis(t.default_visibility)
   }
 
+  const addFileObjects = useCallback(
+    (incoming: File[]) => {
+      setFiles((prev) => {
+        const next = [...prev]
+        for (const f of incoming) {
+          if (f.size === 0) {
+            onError(`Empty file "${f.name}" cannot be uploaded.`)
+            continue
+          }
+          if (f.size > MAX_UPLOAD_BYTES) {
+            onError(`"${f.name}" exceeds the 64 MB per-file limit.`)
+            continue
+          }
+          if (!next.some((x) => x.name === f.name && x.size === f.size)) {
+            next.push(f)
+          }
+        }
+        return next
+      })
+    },
+    [onError],
+  )
+
   const addFiles = (list: FileList | null) => {
     if (!list) return
-    const next = [...files]
-    for (const f of Array.from(list)) {
-      if (f.size === 0) {
-        onError(`Empty file "${f.name}" cannot be uploaded.`)
-        continue
+    addFileObjects(Array.from(list))
+  }
+
+  useEffect(() => {
+    if (showTagModal || previewTarget) return
+    const onPaste = (e: ClipboardEvent) => {
+      const items = e.clipboardData?.items
+      if (!items) return
+      const pasted: File[] = []
+      for (const item of Array.from(items)) {
+        if (item.kind !== 'file') continue
+        const raw = item.getAsFile()
+        if (!raw) continue
+        const needsRename =
+          !raw.name || raw.name === 'image.png' || raw.name === 'image.jpg' || raw.name === 'blob'
+        const finalFile = needsRename
+          ? new File([raw], makePastedFilename(raw.type || 'image/png'), {
+              type: raw.type || 'image/png',
+            })
+          : raw
+        pasted.push(finalFile)
       }
-      if (f.size > MAX_UPLOAD_BYTES) {
-        onError(`"${f.name}" exceeds the 64 MB per-file limit.`)
-        continue
-      }
-      if (!next.some((x) => x.name === f.name && x.size === f.size)) {
-        next.push(f)
-      }
+      if (pasted.length === 0) return
+      e.preventDefault()
+      addFileObjects(pasted)
+      onToast(
+        pasted.length === 1
+          ? `Pasted ${pasted[0].name} onto the lilypad.`
+          : `Pasted ${pasted.length} files onto the lilypad.`,
+      )
     }
-    setFiles(next)
+    window.addEventListener('paste', onPaste)
+    return () => window.removeEventListener('paste', onPaste)
+  }, [showTagModal, previewTarget, addFileObjects, onToast])
+
+  const handleSeedStarterTags = async () => {
+    setSeedingTags(true)
+    try {
+      const created = await seedStarterTags(household, tags)
+      await onRefresh()
+      onToast(
+        created.length > 0
+          ? `Added ${created.map((t) => `#${t.slug}`).join(', ')}.`
+          : 'Starter tags already exist.',
+      )
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'Failed to add starter tags')
+    } finally {
+      setSeedingTags(false)
+    }
+  }
+
+  const handleSaveNote = async () => {
+    if (!activeJob) return
+    setActionBusy(true)
+    try {
+      await updateJob(household, activeJob.id, activeJob.version, { note: draftNote.trim() })
+      setEditingNote(false)
+      await onRefresh()
+      onToast('Job note updated.')
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'Failed to update note')
+    } finally {
+      setActionBusy(false)
+    }
   }
 
   const handleDrop = (e: DragEvent<HTMLDivElement>) => {
@@ -338,6 +440,17 @@ export function QueueView({
             >
               <Plus size={13} /> New tag
             </button>
+            {tags.length === 0 && (
+              <button
+                id="queue-seed-starters-btn"
+                type="button"
+                className="tag-chip"
+                disabled={seedingTags}
+                onClick={handleSeedStarterTags}
+              >
+                <Sparkles size={13} /> {seedingTags ? 'Adding…' : 'Add starter tags'}
+              </button>
+            )}
           </div>
 
           {selectedTag && (
@@ -414,21 +527,31 @@ export function QueueView({
         </div>
       </form>
 
-      {/* Filter Pills */}
-      <div className="filter-strip">
-        {FILTERS.map((f) => {
-          const count = f.key === 'all' ? jobs.length : jobs.filter((j) => j.status === f.key).length
-          return (
-            <button
-              key={f.key}
-              type="button"
-              className={`filter-pill ${filter === f.key ? 'active' : ''}`}
-              onClick={() => setFilter(f.key)}
-            >
-              {f.label} ({count})
-            </button>
-          )
-        })}
+      {/* Filter Pills & Search */}
+      <div className="row-wrap between">
+        <div className="filter-strip">
+          {FILTERS.map((f) => {
+            const count = f.key === 'all' ? jobs.length : jobs.filter((j) => j.status === f.key).length
+            return (
+              <button
+                key={f.key}
+                type="button"
+                className={`filter-pill ${filter === f.key ? 'active' : ''}`}
+                onClick={() => setFilter(f.key)}
+              >
+                {f.label} ({count})
+              </button>
+            )
+          })}
+        </div>
+        <input
+          id="queue-search-input"
+          className="input input-sm"
+          style={{ maxWidth: 240 }}
+          placeholder="Search jobs…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
       </div>
 
       {/* Master-Detail Queue */}
@@ -583,12 +706,62 @@ export function QueueView({
                 </div>
               )}
 
-              {activeJob.note && (
-                <div className="stack-sm" style={{ gap: 4 }}>
-                  <span className="section-heading">Your Note</span>
-                  <div className="small" style={{ whiteSpace: 'pre-wrap' }}>
-                    {activeJob.note}
+              {(activeJob.note || activeJob.status === 'waiting') && (
+                <div className="stack-sm" style={{ gap: 6 }}>
+                  <div className="between">
+                    <span className="section-heading">Your Note</span>
+                    {activeJob.status === 'waiting' && !editingNote && (
+                      <button
+                        id="job-edit-note-btn"
+                        type="button"
+                        className="btn btn-sm btn-ghost"
+                        onClick={() => {
+                          setDraftNote(activeJob.note)
+                          setEditingNote(true)
+                        }}
+                      >
+                        <Pencil size={13} /> {activeJob.note ? 'Edit' : 'Add note'}
+                      </button>
+                    )}
                   </div>
+                  {editingNote ? (
+                    <div className="stack-sm">
+                      <textarea
+                        id="job-edit-note-input"
+                        className="textarea"
+                        rows={3}
+                        value={draftNote}
+                        onChange={(e) => setDraftNote(e.target.value)}
+                      />
+                      <div className="row" style={{ justifyContent: 'flex-end' }}>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => {
+                            setEditingNote(false)
+                            setDraftNote(activeJob.note)
+                          }}
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          id="job-save-note-btn"
+                          type="button"
+                          className="btn btn-sm btn-primary"
+                          disabled={actionBusy}
+                          onClick={handleSaveNote}
+                        >
+                          <Save size={13} /> Save
+                        </button>
+                      </div>
+                    </div>
+                  ) : activeJob.note ? (
+                    <div className="small" style={{ whiteSpace: 'pre-wrap' }}>
+                      {activeJob.note}
+                    </div>
+                  ) : (
+                    <span className="small muted">No note attached yet.</span>
+                  )}
                 </div>
               )}
 
@@ -739,6 +912,7 @@ export function QueueView({
               file={previewTarget.file}
               viewUrl={previewTarget.viewUrl}
               downloadUrl={previewTarget.downloadUrl}
+              hideDownload
             />
           </div>
         </div>

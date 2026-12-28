@@ -183,3 +183,28 @@ export interface AgentWebhook {
   created_utc: string
   updated_utc: string
 }
+
+export interface ChangesResponse {
+  changed: unknown[]
+  removed: unknown[]
+  next_cursor: string
+  more: boolean
+}
+
+export interface TrustedDevice {
+  id: string
+  label: string
+  created_utc: string
+  last_used_utc: string
+  expires_utc: string
+}
+
+export interface Invitation {
+  id: string
+  role: 'owner' | 'contributor' | 'reader'
+  email: string | null
+  nostr_pubkey: string | null
+  expires_utc: string
+  created_utc?: string
+  link?: string | null
+}

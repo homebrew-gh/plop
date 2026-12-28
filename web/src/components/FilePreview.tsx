@@ -10,9 +10,16 @@ interface FilePreviewProps {
   viewUrl: string
   downloadUrl: string
   onCopyText?: (text: string) => void
+  hideDownload?: boolean
 }
 
-export function FilePreview({ file, viewUrl, downloadUrl, onCopyText }: FilePreviewProps) {
+export function FilePreview({
+  file,
+  viewUrl,
+  downloadUrl,
+  onCopyText,
+  hideDownload = false,
+}: FilePreviewProps) {
   const mime = file.display_mime.toLowerCase()
   const isMarkdown = mime === 'text/markdown' || file.name.toLowerCase().endsWith('.md')
   const isCsv = mime === 'text/csv' || file.name.toLowerCase().endsWith('.csv')
@@ -117,9 +124,11 @@ export function FilePreview({ file, viewUrl, downloadUrl, onCopyText }: FilePrev
             <a className="btn btn-sm" href={pdfUrl ?? viewUrl} target="_blank" rel="noopener noreferrer">
               <ExternalLink size={13} /> Open PDF
             </a>
-            <a className="btn btn-sm btn-secondary" href={downloadUrl} download={file.name}>
-              <Download size={13} /> Download
-            </a>
+            {!hideDownload && (
+              <a className="btn btn-sm btn-secondary" href={downloadUrl} download={file.name}>
+                <Download size={13} /> Download
+              </a>
+            )}
           </div>
         </div>
         {pdfLoading && <div className="preview-box muted small">Loading PDF preview…</div>}
