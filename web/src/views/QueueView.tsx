@@ -1,0 +1,720 @@
+import { useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react'
+import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Download,
+  ExternalLink,
+  Eye,
+  FileText,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Send,
+  Trash2,
+  Upload,
+  X,
+  XCircle,
+} from 'lucide-react'
+import {
+  cancelJob,
+  createJob,
+  deleteJob,
+  dropFileUrl,
+  jobFileUrl,
+  restoreJob,
+  retryJob,
+  reviewDoneJob,
+  uploadJobFile,
+} from '../lib/api'
+import { formatBytes, formatRelativeTime, makeExternalId, resolveReviewUrl } from '../lib/format'
+import type { FileMeta, Job, JobStatus, Tag, Visibility } from '../lib/types'
+import { FilePreview } from '../components/FilePreview'
+import { MicButton } from '../components/MicButton'
+import { TagModal } from '../components/TagModal'
+
+const STATUS_META: Record<JobStatus, { label: string; badge: string }> = {
+  waiting: { label: 'Floating on pad', badge: 'pill-warning' },
+  running: { label: 'Grabbed by agent', badge: 'pill-accent' },
+  needs_review: { label: 'Needs review', badge: 'pill-warning' },
+  done: { label: 'Done', badge: 'pill-success' },
+  failed: { label: 'Failed', badge: 'pill-danger' },
+  cancelled: { label: 'Cancelled', badge: 'pill-neutral' },
+}
+
+const FILTERS: { key: string; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'needs_review', label: 'Needs Review' },
+  { key: 'waiting', label: 'Waiting' },
+  { key: 'running', label: 'Running' },
+  { key: 'done', label: 'Done' },
+  { key: 'failed', label: 'Failed' },
+]
+
+interface QueueViewProps {
+  household: string
+  tags: Tag[]
+  jobs: Job[]
+  appUrls: Record<string, string>
+  transcribeEnabled: boolean
+  onRefresh: () => Promise<void>
+  onTagCreated: (tag: Tag) => void
+  onOpenSafety: () => void
+  onToast: (msg: string, undo?: () => void) => void
+  onError: (msg: string) => void
+}
+
+export function QueueView({
+  household,
+  tags,
+  jobs,
+  appUrls,
+  transcribeEnabled,
+  onRefresh,
+  onTagCreated,
+  onOpenSafety,
+  onToast,
+  onError,
+}: QueueViewProps) {
+  const [filter, setFilter] = useState('all')
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [files, setFiles] = useState<File[]>([])
+  const [dragging, setDragging] = useState(false)
+  const [tagId, setTagId] = useState<string | null>(null)
+  const [note, setNote] = useState('')
+  const [vis, setVis] = useState<Visibility>('private')
+  const [submitting, setSubmitting] = useState(false)
+  const [actionBusy, setActionBusy] = useState(false)
+  const [showInstr, setShowInstr] = useState(false)
+  const [showSnap, setShowSnap] = useState(false)
+  const [showTagModal, setShowTagModal] = useState(false)
+  const [previewTarget, setPreviewTarget] = useState<{
+    file: FileMeta
+    viewUrl: string
+    downloadUrl: string
+  } | null>(null)
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
+
+  const sortedTags = useMemo(
+    () =>
+      [...tags].sort((a, b) => {
+        if (a.pinned !== b.pinned) return a.pinned ? -1 : 1
+        return a.sort_order - b.sort_order || a.name.localeCompare(b.name)
+      }),
+    [tags],
+  )
+
+  const selectedTag = useMemo(() => tags.find((t) => t.id === tagId) ?? null, [tags, tagId])
+
+  const filteredJobs = useMemo(
+    () => (filter === 'all' ? jobs : jobs.filter((j) => j.status === filter)),
+    [jobs, filter],
+  )
+
+  const activeJob = useMemo(() => {
+    if (selectedId) {
+      const hit = filteredJobs.find((j) => j.id === selectedId)
+      if (hit) return hit
+    }
+    return filteredJobs[0] ?? null
+  }, [filteredJobs, selectedId])
+
+  const pickTag = (t: Tag | null) => {
+    setTagId(t ? t.id : null)
+    if (t) setVis(t.default_visibility)
+  }
+
+  const addFiles = (list: FileList | null) => {
+    if (!list) return
+    const next = [...files]
+    for (const f of Array.from(list)) {
+      if (!next.some((x) => x.name === f.name && x.size === f.size)) {
+        next.push(f)
+      }
+    }
+    setFiles(next)
+  }
+
+  const handleDrop = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault()
+    setDragging(false)
+    addFiles(e.dataTransfer.files)
+  }
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (files.length === 0 && !note.trim() && !tagId) {
+      onError('Drop a file, pick a tag, or add a note first.')
+      return
+    }
+    setSubmitting(true)
+    try {
+      const created = await createJob(household, {
+        tag_id: tagId,
+        note: note.trim(),
+        visibility: vis,
+        external_id: makeExternalId('web'),
+      })
+      for (const f of files) {
+        await uploadJobFile(household, created.id, f)
+      }
+      setFiles([])
+      setNote('')
+      setSelectedId(created.id)
+      await onRefresh()
+      onToast('Plopped into the pond.')
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'Failed to create job')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const runAction = async (fn: () => Promise<unknown>, okMsg: string) => {
+    setActionBusy(true)
+    try {
+      await fn()
+      await onRefresh()
+      onToast(okMsg)
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'Action failed')
+    } finally {
+      setActionBusy(false)
+    }
+  }
+
+  const handleDeleteJob = async (job: Job) => {
+    setActionBusy(true)
+    try {
+      await deleteJob(household, job.id)
+      await onRefresh()
+      onToast('Job removed.', () => {
+        restoreJob(household, job.id)
+          .then(() => onRefresh())
+          .catch((e) => onError(e instanceof Error ? e.message : 'Restore failed'))
+      })
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'Delete failed')
+    } finally {
+      setActionBusy(false)
+    }
+  }
+
+  const reviewUrl = activeJob
+    ? resolveReviewUrl(appUrls, activeJob.target_app, activeJob.target_path)
+    : null
+
+  return (
+    <div className="stack-lg">
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Plop into the Pond →</h1>
+          <p className="page-subtitle">
+            Drop files or quick note-only tasks, pick a playbook tag, and track every handoff.
+          </p>
+        </div>
+        <button type="button" className="btn btn-sm" onClick={() => onRefresh()}>
+          <RefreshCw size={14} /> Refresh
+        </button>
+      </div>
+
+      {/* Quick Plop Bar */}
+      <form className="quick-drop" onSubmit={handleSubmit}>
+        <div
+          className={`dropzone ${dragging ? 'dragging' : ''}`}
+          onDragOver={(e) => {
+            e.preventDefault()
+            setDragging(true)
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={handleDrop}
+          onClick={() => fileInputRef.current?.click()}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault()
+              fileInputRef.current?.click()
+            }
+          }}
+        >
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            hidden
+            onChange={(e) => {
+              addFiles(e.target.files)
+              e.target.value = ''
+            }}
+          />
+          <div className="row" style={{ gap: 12 }}>
+            <Upload size={22} color="var(--plop-primary)" />
+            <div>
+              <strong>Drop files onto the lilypad</strong>
+              <div className="small muted">PDFs, photos, Markdown, CSV — up to 64 MB each (optional for note-only jobs)</div>
+            </div>
+          </div>
+          <span className="btn btn-sm">Choose files</span>
+        </div>
+
+        {files.length > 0 && (
+          <div className="row-wrap">
+            {files.map((f, idx) => (
+              <span key={`${f.name}-${idx}`} className="file-chip">
+                <FileText size={13} />
+                <span className="truncate" style={{ maxWidth: 200 }}>
+                  {f.name}
+                </span>
+                <span className="muted tiny">{formatBytes(f.size)}</span>
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  style={{ border: 0, padding: 0, display: 'inline-flex' }}
+                  onClick={() => setFiles(files.filter((_, i) => i !== idx))}
+                  aria-label={`Remove ${f.name}`}
+                >
+                  <X size={13} />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+
+        <div className="stack-sm">
+          <div className="row-wrap">
+            <button
+              type="button"
+              className={`tag-chip ${tagId === null ? 'selected' : ''}`}
+              onClick={() => pickTag(null)}
+            >
+              No tag
+            </button>
+            {sortedTags.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                className={`tag-chip ${tagId === t.id ? 'selected' : ''}`}
+                onClick={() => pickTag(t)}
+              >
+                <span className={`tag-dot tag-color-${t.color}`} />
+                <span>#{t.slug}</span>
+              </button>
+            ))}
+            <button
+              id="quick-new-tag-btn"
+              type="button"
+              className="tag-chip tag-chip-new"
+              onClick={() => setShowTagModal(true)}
+            >
+              <Plus size={13} /> New tag
+            </button>
+          </div>
+
+          {selectedTag && (
+            <div className="well stack-sm" style={{ padding: '9px 12px' }}>
+              <button
+                type="button"
+                className="between btn-ghost"
+                style={{ border: 0, padding: 0, background: 'transparent', width: '100%' }}
+                onClick={() => setShowInstr((s) => !s)}
+              >
+                <span className="small">
+                  <strong>#{selectedTag.slug}</strong>
+                  {selectedTag.skill_hint && (
+                    <span className="pill-mono" style={{ marginLeft: 8 }}>
+                      {selectedTag.skill_hint}
+                    </span>
+                  )}
+                  {selectedTag.expects_review && (
+                    <span className="pill pill-warning" style={{ marginLeft: 6 }}>
+                      needs review
+                    </span>
+                  )}
+                </span>
+                {showInstr ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+              </button>
+              {showInstr && (
+                <div className="small muted mono" style={{ whiteSpace: 'pre-wrap' }}>
+                  {selectedTag.instructions || 'No saved instructions yet.'}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="field">
+          <div className="field-label">
+            <span>Note for the agent (optional)</span>
+            <MicButton
+              enabled={transcribeEnabled}
+              onText={(t) => setNote((prev) => (prev ? `${prev} ${t}` : t))}
+              onError={onError}
+            />
+          </div>
+          <textarea
+            id="quick-note-input"
+            className="textarea"
+            rows={2}
+            placeholder="e.g. Includes Q4 bonus — flag any deduction changes over 10%."
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+        </div>
+
+        <div className="between" style={{ flexWrap: 'wrap' }}>
+          <div className="segmented" role="group" aria-label="Visibility">
+            <button
+              type="button"
+              className={`seg-btn ${vis === 'private' ? 'active' : ''}`}
+              onClick={() => setVis('private')}
+            >
+              Private
+            </button>
+            <button
+              type="button"
+              className={`seg-btn ${vis === 'household' ? 'active' : ''}`}
+              onClick={() => setVis('household')}
+            >
+              Household
+            </button>
+          </div>
+          <button id="plop-submit-btn" type="submit" className="btn btn-primary" disabled={submitting}>
+            <Send size={15} /> {submitting ? 'Plopping…' : 'Plop It'}
+          </button>
+        </div>
+      </form>
+
+      {/* Filter Pills */}
+      <div className="filter-strip">
+        {FILTERS.map((f) => {
+          const count = f.key === 'all' ? jobs.length : jobs.filter((j) => j.status === f.key).length
+          return (
+            <button
+              key={f.key}
+              type="button"
+              className={`filter-pill ${filter === f.key ? 'active' : ''}`}
+              onClick={() => setFilter(f.key)}
+            >
+              {f.label} ({count})
+            </button>
+          )
+        })}
+      </div>
+
+      {/* Master-Detail Queue */}
+      {filteredJobs.length === 0 ? (
+        <div className="empty-state">
+          <img src="/logo.svg" alt="" style={{ width: 52, height: 52, opacity: 0.9 }} />
+          <strong>Pond is calm</strong>
+          <span className="small">No jobs in this filter yet. Drop a file or note above to dispatch work.</span>
+        </div>
+      ) : (
+        <div className="split">
+          <div className="list-col">
+            {filteredJobs.map((j) => {
+              const sm = STATUS_META[j.status] ?? STATUS_META.waiting
+              const isSel = activeJob?.id === j.id
+              return (
+                <button
+                  key={j.id}
+                  type="button"
+                  className={`item-card ${isSel ? 'selected' : ''}`}
+                  onClick={() => {
+                    setSelectedId(j.id)
+                    setShowSnap(false)
+                  }}
+                >
+                  <div className="between">
+                    <span className="row" style={{ gap: 6 }}>
+                      <strong className="mono" style={{ fontSize: 13 }}>
+                        {j.tag_slug_snapshot ? `#${j.tag_slug_snapshot}` : '#inbox'}
+                      </strong>
+                      {j.visibility === 'household' && <span className="pill pill-neutral">Shared</span>}
+                    </span>
+                    <span className={`pill ${sm.badge}`}>{sm.label}</span>
+                  </div>
+                  <div className="small truncate" style={{ color: 'var(--plop-ink)' }}>
+                    {j.result_summary || j.note || (j.files[0]?.name ?? 'Note-only task')}
+                  </div>
+                  <div className="between tiny muted">
+                    <span>
+                      {j.files.length} file{j.files.length === 1 ? '' : 's'}
+                      {j.output_drops.length > 0 ? ` · ${j.output_drops.length} output` : ''}
+                    </span>
+                    <span>{formatRelativeTime(j.created_utc)}</span>
+                  </div>
+                </button>
+              )
+            })}
+          </div>
+
+          {activeJob && (
+            <div className="inspector">
+              <div className="between" style={{ flexWrap: 'wrap' }}>
+                <div className="stack-sm" style={{ gap: 4 }}>
+                  <div className="row-wrap">
+                    <h2 style={{ fontSize: 21 }}>
+                      {activeJob.tag_slug_snapshot ? `#${activeJob.tag_slug_snapshot}` : '#inbox'}
+                    </h2>
+                    <span className={`pill ${STATUS_META[activeJob.status].badge}`}>
+                      {STATUS_META[activeJob.status].label}
+                    </span>
+                    {activeJob.skill_hint_snapshot && (
+                      <span className="pill-mono">{activeJob.skill_hint_snapshot}</span>
+                    )}
+                  </div>
+                  <span className="tiny muted mono">
+                    {activeJob.id} · attempt {activeJob.attempts}/{activeJob.max_attempts} · created{' '}
+                    {formatRelativeTime(activeJob.created_utc)}
+                    {activeJob.claimed_by_label ? ` · ${activeJob.claimed_by_label}` : ''}
+                  </span>
+                </div>
+                <div className="row-wrap">
+                  {activeJob.status === 'needs_review' && (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-primary"
+                      disabled={actionBusy}
+                      onClick={() => runAction(() => reviewDoneJob(household, activeJob.id), 'Marked done.')}
+                    >
+                      <CheckCircle2 size={14} /> Mark Done
+                    </button>
+                  )}
+                  {(activeJob.status === 'failed' || activeJob.status === 'cancelled') && (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={actionBusy}
+                      onClick={() => runAction(() => retryJob(household, activeJob.id), 'Requeued for agent.')}
+                    >
+                      <RotateCcw size={14} /> Retry
+                    </button>
+                  )}
+                  {(activeJob.status === 'waiting' || activeJob.status === 'running') && (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={actionBusy}
+                      onClick={() => runAction(() => cancelJob(household, activeJob.id), 'Cancelled job.')}
+                    >
+                      <XCircle size={14} /> Cancel
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-danger"
+                    disabled={actionBusy}
+                    onClick={() => handleDeleteJob(activeJob)}
+                  >
+                    <Trash2 size={14} /> Delete
+                  </button>
+                </div>
+              </div>
+
+              {/* D4 Option A Review Link */}
+              {activeJob.target_app && activeJob.target_path && (
+                <div className="callout callout-ok between" style={{ flexWrap: 'wrap', alignItems: 'center' }}>
+                  <div>
+                    <strong>Ready in {activeJob.target_app}</strong>
+                    <div className="tiny mono">
+                      {activeJob.target_app} → {activeJob.target_path}
+                      {activeJob.target_ref ? ` (${activeJob.target_ref})` : ''}
+                    </div>
+                  </div>
+                  {reviewUrl ? (
+                    <a
+                      href={reviewUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-sm btn-secondary"
+                    >
+                      Review in {activeJob.target_app} <ExternalLink size={13} />
+                    </a>
+                  ) : (
+                    <button type="button" className="btn btn-sm" onClick={onOpenSafety}>
+                      Set {activeJob.target_app} URL
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {activeJob.result_summary && (
+                <div className="well stack-sm" style={{ gap: 4 }}>
+                  <span className="section-heading">Agent Summary</span>
+                  <div style={{ whiteSpace: 'pre-wrap' }}>{activeJob.result_summary}</div>
+                </div>
+              )}
+
+              {activeJob.error_message && (
+                <div className="callout callout-err">
+                  <div>
+                    <strong>Error:</strong> {activeJob.error_message}
+                  </div>
+                </div>
+              )}
+
+              {activeJob.note && (
+                <div className="stack-sm" style={{ gap: 4 }}>
+                  <span className="section-heading">Your Note</span>
+                  <div className="small" style={{ whiteSpace: 'pre-wrap' }}>
+                    {activeJob.note}
+                  </div>
+                </div>
+              )}
+
+              {/* Uploaded Attachments */}
+              <div className="stack-sm">
+                <span className="section-heading">Uploaded Files ({activeJob.files.length})</span>
+                {activeJob.files.length === 0 ? (
+                  <span className="small muted">Note-only job (no files attached).</span>
+                ) : (
+                  activeJob.files.map((f) => {
+                    const vUrl = jobFileUrl(household, activeJob.id, f.id, false)
+                    const dUrl = jobFileUrl(household, activeJob.id, f.id, true)
+                    return (
+                      <div key={f.id} className="card between" style={{ padding: '10px 12px' }}>
+                        <div className="row grow">
+                          <FileText size={16} color="var(--plop-secondary)" />
+                          <div className="grow">
+                            <div className="mono small truncate">{f.name}</div>
+                            <div className="tiny muted">
+                              {f.display_mime} · {formatBytes(f.bytes)}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="row">
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            onClick={() => setPreviewTarget({ file: f, viewUrl: vUrl, downloadUrl: dUrl })}
+                          >
+                            <Eye size={13} /> View
+                          </button>
+                          <a className="btn btn-sm" href={dUrl} download={f.name}>
+                            <Download size={13} /> Download
+                          </a>
+                        </div>
+                      </div>
+                    )
+                  })
+                )}
+              </div>
+
+              {/* Agent Output Files */}
+              {activeJob.output_drops.length > 0 && (
+                <div className="stack-sm">
+                  <span className="section-heading">
+                    Agent Output Files ({activeJob.output_drops.length})
+                  </span>
+                  {activeJob.output_drops.map((od) => (
+                    <div key={od.id} className="well stack-sm">
+                      <div className="between">
+                        <strong>{od.title}</strong>
+                        <span className="pill pill-success">
+                          {od.source_agent_label || 'agent'} · {od.state}
+                        </span>
+                      </div>
+                      {od.summary && <div className="small muted">{od.summary}</div>}
+                      {od.files.map((f) => {
+                        const vUrl = dropFileUrl(household, od.id, f.id, false)
+                        const dUrl = dropFileUrl(household, od.id, f.id, true)
+                        return (
+                          <div key={f.id} className="card between" style={{ padding: '8px 12px' }}>
+                            <span className="mono small truncate">{f.name}</span>
+                            <div className="row">
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                onClick={() => setPreviewTarget({ file: f, viewUrl: vUrl, downloadUrl: dUrl })}
+                              >
+                                <Eye size={13} /> View
+                              </button>
+                              <a className="btn btn-sm btn-secondary" href={dUrl} download={f.name}>
+                                <Download size={13} /> Download
+                              </a>
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <hr className="divider" />
+              <div>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  onClick={() => setShowSnap((s) => !s)}
+                >
+                  {showSnap ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                  Frozen Instructions Snapshot
+                </button>
+                {showSnap && (
+                  <pre className="code-block" style={{ whiteSpace: 'pre-wrap' }}>
+                    {activeJob.instructions_snapshot || '(No instructions snapshotted for this job.)'}
+                  </pre>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {showTagModal && (
+        <TagModal
+          household={household}
+          transcribeEnabled={transcribeEnabled}
+          onClose={() => setShowTagModal(false)}
+          onCreated={(t) => {
+            onTagCreated(t)
+            pickTag(t)
+            setShowTagModal(false)
+            onToast(`Created #${t.slug}.`)
+          }}
+          onError={onError}
+        />
+      )}
+
+      {previewTarget && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="File preview">
+          <div className="modal-card modal-card-wide">
+            <div className="between">
+              <div>
+                <h3 className="mono">{previewTarget.file.name}</h3>
+                <div className="tiny muted">
+                  {previewTarget.file.display_mime} · {formatBytes(previewTarget.file.bytes)}
+                </div>
+              </div>
+              <div className="row">
+                <a
+                  className="btn btn-sm btn-secondary"
+                  href={previewTarget.downloadUrl}
+                  download={previewTarget.file.name}
+                >
+                  <Download size={13} /> Download
+                </a>
+                <button
+                  type="button"
+                  className="btn btn-icon btn-ghost"
+                  onClick={() => setPreviewTarget(null)}
+                  aria-label="Close preview"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+            </div>
+            <FilePreview
+              file={previewTarget.file}
+              viewUrl={previewTarget.viewUrl}
+              downloadUrl={previewTarget.downloadUrl}
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

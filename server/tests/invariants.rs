@@ -704,8 +704,11 @@ async fn test_p7_p8_webhooks_hmac_content_free_and_offline() {
 
 #[tokio::test]
 async fn test_p9_transcribe_proxy() {
-    // Unset -> 404 for human, 403 for agent.
+    // Unset -> status enabled=false, POST 404 for human, 403 for agent.
     let w_off = world(None);
+    let st_off = w_off.ts.get("/api/v1/transcribe/status", Cred::Bearer(&w_off.sam.session)).await;
+    assert_eq!(st_off.code(), 200);
+    assert_eq!(st_off.json["enabled"], json!(false));
     let (_aid, asec) = w_off.ts.mint(&w_off.sam, "api", &["read", "write"], &["*"], &["private"]);
     assert_eq!(
         w_off.ts.send_bytes("POST", "/api/v1/transcribe", Cred::Bearer(&w_off.sam.session), Some(b"audio"), Some("audio/webm")).await.code(),
@@ -716,8 +719,11 @@ async fn test_p9_transcribe_proxy() {
         403
     );
 
-    // Configured -> human gets transcribed text in memory, zero rows in files table.
+    // Configured -> status enabled=true, human gets transcribed text in memory, zero rows in files table.
     let w_on = world(Some("http://192.168.1.50:8000/v1/audio/transcriptions"));
+    let st_on = w_on.ts.get("/api/v1/transcribe/status", Cred::Bearer(&w_on.sam.session)).await;
+    assert_eq!(st_on.code(), 200);
+    assert_eq!(st_on.json["enabled"], json!(true));
     let r = w_on
         .ts
         .send_bytes(

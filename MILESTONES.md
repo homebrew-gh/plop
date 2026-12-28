@@ -7,14 +7,18 @@
   - Optional human-only `POST /api/v1/transcribe` proxy (`PLOP_TRANSCRIBE_URL`)
   - 7 Plop MCP tools + `docs/openapi.json`
   - `route_class_sweep`, `hidden_equals_missing_sweep`, `openapi_drift`, and P1–P10 invariant tests
-- **M2 — Hermes Skill & Integration (`m2-hermes-integration`, implemented for review):**
+- **M2 — Hermes Skill & Integration (merged on `main`, PR #2):**
   - Hermes V2 webhook wire compatibility (bare lowercase hex `X-Webhook-Signature-V2` + `event_type` matching `gateway/platforms/webhook.py`)
   - Skills package: `plop-worker`, `fiatlife-paycheck` (`FL §2.21`), `cypherlog-warranty` (`CL §2.4`, `§2.10`, `§5`), stdlib-only helper scripts, `config.snippet.yaml`, `env.example`, `install.sh`
   - Isolated `drop_only` Python CLI (`agents/drop-only/plop_drop.py`) for cloud agents (e.g., Gemini)
   - Live loopback end-to-end integration suite (`server/tests/integration_m2.rs`) covering Hermes V2 webhooks, paycheck → FiatLife, warranty → CypherLog, `drop_only`, and offline catch-up
-- **M3 — Web UI & Start9 Package:**
-  - React/TypeScript/Vite/Tailwind UI served by the Rust binary
-  - `packages/start9` `.s9pk` with `PLOP_ALSO_URLS` and `PLOP_OUTBOUND_ALLOW`
+- **Brand Package — Pond Courier (merged on `main`, `36507a6`):**
+  - `brand/BRAND.md`, `brand/tokens.css`, `brand/logo.svg`, `brand/logo-lockup.svg`, `brand/icon.svg`, `brand/favicon.svg`
+- **M3 — Web UI & Start9 Package (`m3-web-and-start9`, implemented for review):**
+  - React/TypeScript/Vite UI (`web/`) using Vanilla CSS with Pond Courier tokens (`brand/tokens.css`) and self-hosted Rubik / DM Sans / Space Mono fonts (`@fontsource/*`)
+  - Views: Login (password + NIP-98), Queue + Quick Plop Bar + inspector, From Agents shelf, Tags & Playbooks with Inspect Agent Payload, and Agents & Safety (zero-key banner, token minting, wake webhooks, Option A `app_urls`, D7 voice status)
+  - Server addition: `GET /api/v1/transcribe/status` (with updated `SCHEMA.md`, `docs/openapi.json`, and `invariants.rs`)
+  - StartOS 0.4 package (`packages/start9/`, `@start9labs/start-sdk` `1.5.2`) with `create-admin`, `choose-address`, `configure-network` (`PLOP_OUTBOUND_ALLOW`, optional `PLOP_TRANSCRIBE_URL`, optional `PLOP_UNKEPT_DROP_EXPIRE_DAYS`), `reclaim-account`, backup/restore hooks, and multi-stage / local-import image builds
 - **M4 — Android App:**
   - Native Kotlin + Jetpack Compose Share Sheet overlay, offline `WorkManager` queue, change-feed sync
   - Inline sanitized Markdown/CSV/PDF/image reader + raw downloads
