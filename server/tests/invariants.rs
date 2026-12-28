@@ -612,15 +612,16 @@ async fn test_p7_p8_webhooks_hmac_content_free_and_offline() {
     assert!(!body_str.contains("SUPER_SECRET_TAG_NOTE"));
     let parsed: Value = serde_json::from_slice(&req.body).unwrap();
     assert_eq!(parsed["event"], json!("job.waiting"));
+    assert_eq!(parsed["event_type"], json!("job.waiting"));
     assert_eq!(parsed["job_id"], json!(jid));
     assert_eq!(parsed["tag_slug"], json!("paycheck"));
 
-    // Verify HMAC signature header.
+    // Verify bare-hex HMAC V2 signature header (matching Hermes webhook.py).
     let ts_hdr = req.headers.iter().find(|(k, _)| k == "X-Webhook-Timestamp").unwrap().1.clone();
     let sig_hdr = req.headers.iter().find(|(k, _)| k == "X-Webhook-Signature-V2").unwrap().1.clone();
     let mut msg = format!("{ts_hdr}.").into_bytes();
     msg.extend_from_slice(&req.body);
-    assert_eq!(sig_hdr, format!("sha256={}", hmac_sha256_hex(b"super-secret-hmac-key", &msg)));
+    assert_eq!(sig_hdr, hmac_sha256_hex(b"super-secret-hmac-key", &msg));
 
     // Ping endpoint works and returns ok.
     let ping = w

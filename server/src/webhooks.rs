@@ -5,7 +5,7 @@
 //! exclusion, and former-member lock-out work automatically.
 //!
 //! Signatures use RFC 2104 HMAC-SHA256 over `<timestamp>.<body>` and match Hermes's
-//! `X-Webhook-Timestamp` + `X-Webhook-Signature-V2: sha256=<hex>` headers.
+//! `X-Webhook-Timestamp` + `X-Webhook-Signature-V2: <hex>` headers (bare lowercase hex).
 
 use std::sync::Arc;
 
@@ -67,7 +67,7 @@ pub fn sign_headers(secret: &str, ts_unix: i64, body: &[u8]) -> Vec<(String, Str
     vec![
         ("Content-Type".into(), "application/json".into()),
         ("X-Webhook-Timestamp".into(), ts_unix.to_string()),
-        ("X-Webhook-Signature-V2".into(), format!("sha256={sig}")),
+        ("X-Webhook-Signature-V2".into(), sig),
     ]
 }
 
@@ -374,6 +374,7 @@ async fn ping_route(
     let ts_unix = s.clock.unix();
     let payload = serde_json::to_vec(&json!({
         "event": "ping",
+        "event_type": "ping",
         "household_slug": h_slug,
         "sent_utc": now,
     }))
@@ -462,6 +463,7 @@ pub fn wake_agent_handler(net: Arc<dyn Net>) -> JobHandler {
             // P8: strictly content-free wake payload.
             let body = serde_json::to_vec(&json!({
                 "event": "job.waiting",
+                "event_type": "job.waiting",
                 "job_id": job_id,
                 "tag_slug": tag_slug,
                 "household_slug": household_slug,

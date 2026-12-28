@@ -1,0 +1,55 @@
+# Merge these entries into ~/.hermes/config.yaml on your Framework desktop.
+# Each app gets its own independent, scoped bearer token stored in ~/.hermes/.env.
+# Plop holds ZERO keys to FiatLife or CypherLog.
+
+mcp_servers:
+  plop:
+    url: "${PLOP_URL}/mcp"
+    headers:
+      Authorization: "Bearer ${PLOP_TOKEN}"
+    timeout: 120
+    connect_timeout: 30
+
+  fiatlife:
+    url: "${FIATLIFE_URL}/mcp"
+    headers:
+      Authorization: "Bearer ${FIATLIFE_TOKEN}"
+    timeout: 120
+    connect_timeout: 30
+
+  cypherlog:
+    url: "${CYPHERLOG_URL}/mcp"
+    headers:
+      Authorization: "Bearer ${CYPHERLOG_TOKEN}"
+    timeout: 120
+    connect_timeout: 30
+
+platforms:
+  webhook:
+    enabled: true
+    extra:
+      port: 8644
+      routes:
+        # Recommended mode: wake an existing `plop-worker` cron job so bursts
+        # never double-fire and sleeping desktops still catch up on schedule.
+        plop:
+          events: ["job.waiting"]
+          secret: "${PLOP_WEBHOOK_SECRET}"
+          signature: generic
+          cron_job: "plop-worker"
+          prompt: |
+            Plop wake event received: job_id={job_id} tag_slug={tag_slug} household={household_slug}.
+            Follow the plop-worker skill to drain waiting jobs in FIFO order.
+
+        # Alternative standalone mode (replace the `plop` block above if you prefer
+        # not to use cron_job; note that elevated toolsets require manual config edit):
+        # plop:
+        #   events: ["job.waiting"]
+        #   secret: "${PLOP_WEBHOOK_SECRET}"
+        #   signature: generic
+        #   skills: ["plop-worker", "fiatlife-paycheck", "cypherlog-warranty"]
+        #   toolsets: ["terminal", "file", "web", "mcp"]
+        #   prompt: |
+        #     Plop wake event received: job_id={job_id} tag_slug={tag_slug} household={household_slug}.
+        #     Follow the plop-worker skill to drain waiting jobs in FIFO order.
+        #   deliver: "log"

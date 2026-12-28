@@ -117,7 +117,7 @@ See `docs/openapi.json` (verified by `openapi_drift`) for the full machine-reada
 
 ## 4. Wake-and-Claim & Notifications
 
-- **Wake webhook (`wake_agent`):** Enqueued on job creation and retry. Sends signed content-free JSON (`event`, `job_id`, `tag_slug`, `household_slug`, `created_utc`) with `X-Webhook-Timestamp` and `X-Webhook-Signature-V2: sha256=<hex>` (RFC 2104 HMAC-SHA256 over `<ts>.<body>`). Outbound URLs pass `url_allowed_admin` (including literal IP checks against `outbound::ip_allowed` and `PLOP_OUTBOUND_ALLOW`). Offline targets record `"offline (...)"` on `agent_webhooks.last_status` and never fail the Plop job.
+- **Wake webhook (`wake_agent`):** Enqueued on job creation and retry. Sends signed content-free JSON (`event`, `event_type`, `job_id`, `tag_slug`, `household_slug`, `created_utc`) with `X-Webhook-Timestamp` and bare lowercase hex `X-Webhook-Signature-V2` (RFC 2104 HMAC-SHA256 over `<ts>.<body>`, matching Hermes's `webhook.py`). Outbound URLs pass `url_allowed_admin` (including literal IP checks against `outbound::ip_allowed` and `PLOP_OUTBOUND_ALLOW`). Offline targets record `"offline (...)"` on `agent_webhooks.last_status` and never fail the Plop job.
 - **Background jobs & scheduler:**
   - `lease_sweep` (every minute): requeues expired leases when `attempts < max_attempts`, else marks `failed` and emits `job_failed`.
   - `expire_cleanup` (hourly): soft-deletes `done` jobs and `new` drops past `expires_utc`; never touches `kept` drops.

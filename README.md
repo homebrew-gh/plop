@@ -15,10 +15,15 @@ Self-hosted two-way airlock and dispatch tray between humans (Android / Web) and
 - [`MILESTONES.md`](MILESTONES.md) — Build milestones (M1–M4).
 - [`docs/openapi.json`](docs/openapi.json) — Machine-readable route manifest checked by `openapi_drift`.
 
+## Agents (M2)
+
+- [`agents/hermes/`](agents/hermes/README.md) — Hermes Agent skills (`plop-worker`, `fiatlife-paycheck`, `cypherlog-warranty`), `config.snippet.yaml`, `env.example`, and `install.sh` for the Framework desktop.
+- [`agents/drop-only/`](agents/drop-only/README.md) — Minimal stdlib-only Python CLI (`plop_drop.py`) for isolated `drop_only` cloud agents (e.g., Gemini).
+
 ## Development (Server — M1)
 
 ```bash
-# Run all tests (unit, P1-P10 invariants, crate sweeps, OpenAPI drift)
+# Run all tests (unit, P1-P10 invariants, crate sweeps, OpenAPI drift, M2 integration)
 cargo test --manifest-path server/Cargo.toml
 
 # Regenerate docs/openapi.json after route changes
