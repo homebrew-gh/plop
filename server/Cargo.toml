@@ -1,0 +1,38 @@
+[package]
+name = "plop"
+version = "0.1.0"
+edition = "2021"
+description = "Self-hosted two-way airlock and dispatch tray between humans and AI agents"
+license = "MIT"
+
+[dependencies]
+homebrew-server = { git = "https://github.com/homebrew-gh/homebrew-server.git", rev = "64cb98110de5282fa79a1f1c860c26361d83ae23" }
+axum = "0.7"
+tokio = { version = "1", features = ["full"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+time = "0.3"
+url = "2"
+uuid = { version = "1", features = ["v7"] }
+sha2 = "0.10"
+hex = "0.4"
+ipnet = "2"
+tracing = "0.1"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "multipart", "json"] }
+
+[dev-dependencies]
+homebrew-server = { git = "https://github.com/homebrew-gh/homebrew-server.git", rev = "64cb98110de5282fa79a1f1c860c26361d83ae23", features = ["testkit"] }
+nostr = { version = "0.44", default-features = false, features = ["std", "nip44", "nip59"] }
+rand = "0.8"
+
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3
+[profile.dev.package.sha2]
+opt-level = 3
+[profile.dev.package.secp256k1-sys]
+opt-level = 3
+[profile.dev.package.libsqlite3-sys]
+opt-level = 3
