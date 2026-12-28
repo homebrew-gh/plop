@@ -204,7 +204,9 @@ export function TagModal({ household, transcribeEnabled, onClose, onCreated, onE
               checked={expectsReview}
               onChange={(e) => setExpectsReview(e.target.checked)}
             />
-            Expect human review (`needs_review`)
+            <span>
+              Expect human review (<code>needs_review</code>)
+            </span>
           </label>
         </div>
 

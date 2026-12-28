@@ -518,7 +518,7 @@ export function SafetyView({
               />
               <input
                 className="input input-sm mono grow"
-                placeholder="https://fiatlife.local"
+                placeholder={row.app.trim() ? `https://${row.app.trim().toLowerCase()}.local` : 'https://app.local'}
                 value={row.url}
                 onChange={(e) => {
                   const next = [...urlRows]
