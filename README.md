@@ -57,3 +57,15 @@ npm test        # node --test tests/*.test.ts
 npm run build   # bundles startos/index.ts to javascript/index.js
 make x86-import # requires start-cli 0.4+, Docker, squashfs-tools, squashfs-tools-ng
 ```
+
+## Android App (M4)
+
+Native Kotlin + Jetpack Compose client under [`android/`](android/README.md) with Pond Courier styling, translucent Share Sheet overlay, offline `WorkManager` outbox, safe Markdown/CSV/PDF/image viewer, and bundled on-device `whisper.cpp` voice dictation (`ggml-base.en-q5_1.bin`):
+
+```bash
+cd android
+./scripts/fetch-whisper.sh
+cargo build --manifest-path ../server/Cargo.toml
+./gradlew testDebugUnitTest assembleDebug
+```
+

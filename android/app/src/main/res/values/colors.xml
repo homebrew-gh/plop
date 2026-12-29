@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="plop_canvas">#FDF8F1</color>
+    <color name="plop_primary">#2E9E5B</color>
+    <color name="plop_ink">#1D2D27</color>
+</resources>
