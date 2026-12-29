@@ -102,6 +102,7 @@ See `docs/openapi.json` (verified by `openapi_drift`) for the full machine-reada
 - `GET /households/{slug}/drops/{id}/files/{file_id}` (`Token(Read)`, policy + visibility checked)
 - `GET/POST /households/{slug}/agents/policies`, `PATCH/DELETE /households/{slug}/agents/policies/{token_id}` (`Session`)
 - `GET/POST /households/{slug}/agents/webhooks`, `PATCH/DELETE /households/{slug}/agents/webhooks/{id}`, `POST .../ping` (`Session`; `auth::step_up` on create/patch/delete)
+- `GET /transcribe/status` (`Token(Read)`, returns `{ "enabled": bool }`)
 - `POST /transcribe` (`Token(Write)`, binary ≤ 10 MiB, rejects agents `403`; `404` when `PLOP_TRANSCRIBE_URL` is unset; forwards in memory, never stores audio — D7)
 
 ### Agent Routes (`Token(Scope::Draft)`)

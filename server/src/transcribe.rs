@@ -23,6 +23,10 @@ use crate::types::sanitize_filename;
 const MAX_AUDIO_BYTES: usize = 10 * 1024 * 1024;
 
 pub fn register(t: &mut RouteTable, net: Arc<dyn Net>, transcribe_url: Option<String>) {
+    let enabled = transcribe_url.is_some();
+    t.add(Method::GET, "/transcribe/status", Access::Token(Scope::Read), move || async move {
+        Json(json!({ "enabled": enabled })).into_response()
+    });
     let mut opts = RouteOpts::new(Access::Token(Scope::Write));
     opts.max_body = MAX_AUDIO_BYTES;
     opts.binary_body = true;

@@ -704,8 +704,11 @@ async fn test_p7_p8_webhooks_hmac_content_free_and_offline() {
 
 #[tokio::test]
 async fn test_p9_transcribe_proxy() {
-    // Unset -> 404 for human, 403 for agent.
+    // Unset -> status enabled=false, POST 404 for human, 403 for agent.
     let w_off = world(None);
+    let st_off = w_off.ts.get("/api/v1/transcribe/status", Cred::Bearer(&w_off.sam.session)).await;
+    assert_eq!(st_off.code(), 200);
+    assert_eq!(st_off.json["enabled"], json!(false));
     let (_aid, asec) = w_off.ts.mint(&w_off.sam, "api", &["read", "write"], &["*"], &["private"]);
     assert_eq!(
         w_off.ts.send_bytes("POST", "/api/v1/transcribe", Cred::Bearer(&w_off.sam.session), Some(b"audio"), Some("audio/webm")).await.code(),
@@ -716,8 +719,11 @@ async fn test_p9_transcribe_proxy() {
         403
     );
 
-    // Configured -> human gets transcribed text in memory, zero rows in files table.
+    // Configured -> status enabled=true, human gets transcribed text in memory, zero rows in files table.
     let w_on = world(Some("http://192.168.1.50:8000/v1/audio/transcriptions"));
+    let st_on = w_on.ts.get("/api/v1/transcribe/status", Cred::Bearer(&w_on.sam.session)).await;
+    assert_eq!(st_on.code(), 200);
+    assert_eq!(st_on.json["enabled"], json!(true));
     let r = w_on
         .ts
         .send_bytes(
@@ -913,4 +919,74 @@ async fn test_p10_expire_cleanup_files_and_mcp() {
     assert_eq!(w.ts.count("SELECT count(*) FROM drop_files WHERE sha256 NOT IN (SELECT sha256 FROM files)"), 0);
     assert_eq!(w.ts.count("SELECT count(*) FROM agent_webhooks w LEFT JOIN credentials c ON c.id = w.credential_id AND c.kind = 'plop_webhook' WHERE c.id IS NULL"), 0);
     assert_eq!(w.ts.count("SELECT count(*) FROM agent_policies p JOIN auth_tokens t ON t.id = p.token_id WHERE p.mode = 'drop_only' AND t.scopes_json <> '[\"draft\"]'"), 0);
+}
+
+#[tokio::test]
+async fn test_atomic_job_files_attached_before_wake() {
+    let w = world(None);
+    let pdf_bytes = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n";
+
+    let up = w
+        .ts
+        .send_bytes(
+            "POST",
+            "/api/v1/households/home/files",
+            Cred::Bearer(&w.sam.session),
+            Some(pdf_bytes),
+            Some("application/pdf"),
+        )
+        .await;
+    assert_eq!(up.code(), 201, "{}", up.json);
+    let sha = up.json["sha256"].as_str().unwrap().to_string();
+    assert_eq!(up.json["bytes"], pdf_bytes.len() as i64);
+    assert_eq!(up.json["mime"], "application/pdf");
+
+    let job = w
+        .ts
+        .post(
+            "/api/v1/households/home/jobs",
+            Cred::Bearer(&w.sam.session),
+            &json!({
+                "note": "Atomic upload test",
+                "files": [{ "sha256": sha, "name": "paystub.pdf", "display_mime": "application/pdf" }],
+            }),
+        )
+        .await;
+    assert_eq!(job.code(), 201, "{}", job.json);
+    let jid = job.json["id"].as_str().unwrap();
+    let jfiles = job.json["files"].as_array().unwrap();
+    assert_eq!(jfiles.len(), 1);
+    assert_eq!(jfiles[0]["sha256"], sha);
+    assert_eq!(jfiles[0]["name"], "paystub.pdf");
+    assert_eq!(jfiles[0]["display_mime"], "application/pdf");
+
+    let (worker_id, worker_secret) = w.ts.mint(&w.sam, "api", &["read", "draft"], &["*"], &["private", "household"]);
+    attach_policy(&w.ts, &w.sam.session, "home", &worker_id, "worker", json!(["*"])).await;
+    let claim = w
+        .ts
+        .post(
+            &format!("/api/v1/households/home/jobs/{jid}/claim"),
+            Cred::Bearer(&worker_secret),
+            &json!({}),
+        )
+        .await;
+    assert_eq!(claim.code(), 200, "{}", claim.json);
+    let cfiles = claim.json["untrusted_attachments"]["files"].as_array().unwrap();
+    assert_eq!(cfiles.len(), 1);
+    assert_eq!(cfiles[0]["sha256"], sha);
+    assert_eq!(cfiles[0]["name"], "paystub.pdf");
+
+    let bad_sha = "0".repeat(64);
+    let bad = w
+        .ts
+        .post(
+            "/api/v1/households/home/jobs",
+            Cred::Bearer(&w.sam.session),
+            &json!({
+                "note": "Missing blob",
+                "files": [{ "sha256": bad_sha, "name": "ghost.pdf", "display_mime": "application/pdf" }],
+            }),
+        )
+        .await;
+    assert_eq!(bad.code(), 400, "{}", bad.json);
 }

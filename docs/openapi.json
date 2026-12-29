@@ -1855,6 +1855,13 @@
         "x-access": "token:write"
       }
     },
+    "/api/v1/transcribe/status": {
+      "get": {
+        "operationId": "get_transcribe_status",
+        "summary": "Report whether optional server-side voice transcription is configured",
+        "x-access": "token:read"
+      }
+    },
     "/mcp": {
       "post": {
         "operationId": "post_mcp",

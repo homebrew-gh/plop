@@ -32,3 +32,28 @@ PLOP_WRITE_OPENAPI=1 cargo test --manifest-path server/Cargo.toml --test openapi
 # Lint with warnings denied
 cargo clippy --manifest-path server/Cargo.toml --all-targets -- -D warnings
 ```
+
+## Web UI (M3)
+
+Pond Courier React/TypeScript/Vite client under [`web/`](web/), styled with Vanilla CSS using [`brand/tokens.css`](brand/tokens.css) and self-hosted fonts (`@fontsource/rubik`, `@fontsource/dm-sans`, `@fontsource/space-mono`):
+
+```bash
+cd web
+npm install
+npm run typecheck
+npm test
+npm run build   # writes web/dist/, served by `plop serve` via PLOP_WEB_ROOT
+```
+
+## Start9 Package (M3)
+
+StartOS 0.4.x package under [`packages/start9/`](packages/start9/README.md) (`@start9labs/start-sdk` `1.5.2`):
+
+```bash
+cd packages/start9
+npm install
+npm run check   # tsc --noEmit
+npm test        # node --test tests/*.test.ts
+npm run build   # bundles startos/index.ts to javascript/index.js
+make x86-import # requires start-cli 0.4+, Docker, squashfs-tools, squashfs-tools-ng
+```

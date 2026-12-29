@@ -1,0 +1,54 @@
+/*
+ * Plop Design Tokens — Pond Courier (Koi & Lotus · Soft Pond · Homelab Zine)
+ *
+ * Self-hosted fonts (recommended for offline / Start9 deployment):
+ *   npm install @fontsource/rubik @fontsource/dm-sans @fontsource/space-mono
+ *
+ * Google Fonts CDN alternative:
+ *   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Rubik:wght@600;700&family=Space+Mono:wght@400;700&display=swap">
+ */
+
+:root {
+  /* Surfaces & Ink */
+  --plop-canvas: #FDF8F1;
+  --plop-surface: #FFFFFF;
+  --plop-well: #F5EBDD;
+  --plop-ink: #1D2D27;
+  --plop-muted: #606F68;
+
+  /* Brand & Action Accents */
+  --plop-primary: #2E9E5B;
+  --plop-primary-hover: #25854B;
+  --plop-primary-fg: #FFFFFF;
+
+  --plop-secondary: #F97316;
+  --plop-secondary-hover: #EA580C;
+  --plop-secondary-fg: #FFFFFF;
+
+  --plop-accent: #0D9488;
+  --plop-accent-fg: #FFFFFF;
+
+  /* Status Surfaces */
+  --plop-success-bg: #CCFBF1;
+  --plop-success-fg: #115E59;
+
+  --plop-warning-bg: #FFEDD5;
+  --plop-warning-fg: #9A3412;
+
+  /* Soft Pond Borders, Radii & Elevation */
+  --plop-border: #DDD0BE;
+  --plop-border-width: 1.5px;
+
+  --plop-radius-container: 20px;
+  --plop-radius-card: 14px;
+  --plop-radius-pill: 9999px;
+
+  --plop-shadow-stage: 0 14px 32px -12px rgba(21, 50, 38, 0.14), 0 2px 8px rgba(21, 50, 38, 0.05);
+  --plop-shadow-card: 0 4px 14px -6px rgba(21, 50, 38, 0.08);
+
+  /* Homelab Zine Typography */
+  --plop-font-display: 'Rubik', 'Avenir Next', 'Segoe UI', system-ui, sans-serif;
+  --plop-font-body: 'DM Sans', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  --plop-font-mono: 'Space Mono', 'Courier New', ui-monospace, Menlo, monospace;
+  --plop-tracking-display: -0.02em;
+}

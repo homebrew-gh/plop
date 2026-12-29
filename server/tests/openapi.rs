@@ -85,6 +85,7 @@ fn describe(method: &str, path: &str) -> String {
         ("PATCH", "/households/{slug}/agents/webhooks/{id}", "Update a signed wake webhook (needs step-up)"),
         ("DELETE", "/households/{slug}/agents/webhooks/{id}", "Delete a signed wake webhook (needs step-up)"),
         ("POST", "/households/{slug}/agents/webhooks/{id}/ping", "Send a signed test ping to a wake webhook"),
+        ("GET", "/transcribe/status", "Report whether optional server-side voice transcription is configured"),
         ("POST", "/transcribe", "Optional ephemeral human-only voice transcription proxy"),
         ("GET", "/households/{slug}/search", "Search records the caller can see"),
         ("GET", "/records/{ref}", "Read any record by its ref"),
