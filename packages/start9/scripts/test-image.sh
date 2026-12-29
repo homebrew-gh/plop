@@ -73,7 +73,7 @@ call "$MAIN" POST /households/home/files "${AUTH[@]}" -H 'Content-Type: applicat
 is "upload blob" "$code" 201
 sha="$(jq -r .sha256 <<< "$body")"
 call "$MAIN" POST /households/home/jobs "${AUTH[@]}" -H 'Content-Type: application/json' \
-  -d "{\"note\":\"smoke test\",\"visibility\":\"private\",\"external_id\":\"smoke-1\",\"files\":[{\"sha256\":\"$sha\",\"name\":\"sample.pdf\",\"display_mime\":\"application/pdf\"}]}"
+  -d "{\"note\":\"smoke test\",\"visibility\":\"private\",\"external_id\":\"smoke:1\",\"files\":[{\"sha256\":\"$sha\",\"name\":\"sample.pdf\",\"display_mime\":\"application/pdf\"}]}"
 is "create atomic job" "$code $(jq -r '.files | length' <<< "$body")" "201 1"
 
 call "$MAIN" GET "/households/home/changes?limit=1" "${AUTH[@]}"
