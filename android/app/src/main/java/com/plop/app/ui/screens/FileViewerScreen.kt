@@ -1,5 +1,6 @@
 package com.plop.app.ui.screens
 
+import android.app.Activity
 import android.content.ContentValues
 import android.content.Intent
 import android.graphics.Bitmap
@@ -8,6 +9,8 @@ import android.os.Build
 import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,8 +34,11 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.SaveAs
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -97,6 +103,28 @@ fun FileViewerScreen(
     var loading by remember(target) { mutableStateOf(true) }
     var errorMsg by remember(target) { mutableStateOf<String?>(null) }
     var toastMsg by remember(target) { mutableStateOf<String?>(null) }
+    var showSaveMenu by remember { mutableStateOf(false) }
+
+    val saveAsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
+        val uri = result.data?.data ?: return@rememberLauncherForActivityResult
+        val f = localFile ?: return@rememberLauncherForActivityResult
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        f.inputStream().use { inp -> inp.copyTo(out) }
+                    } ?: error("Could not open selected destination.")
+                }
+            }.onSuccess {
+                toastMsg = "Saved file."
+            }.onFailure {
+                toastMsg = it.message ?: "Could not save file."
+            }
+        }
+    }
 
     LaunchedEffect(target) {
         loading = true
@@ -110,6 +138,19 @@ fun FileViewerScreen(
             errorMsg = t.message ?: "Failed to load file."
         } finally {
             loading = false
+        }
+    }
+
+    fun launchSaveAs() {
+        runCatching {
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = target.file.display_mime.ifBlank { "*/*" }
+                putExtra(Intent.EXTRA_TITLE, Formatters.sanitizeFilename(target.file.name))
+            }
+            saveAsLauncher.launch(intent)
+        }.onFailure {
+            toastMsg = "File picker unavailable on this device."
         }
     }
 
@@ -185,8 +226,47 @@ fun FileViewerScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { saveToDownloads() }, enabled = localFile != null) {
-                        Icon(Icons.Rounded.Download, contentDescription = "Save to Downloads")
+                    Box {
+                        IconButton(onClick = { showSaveMenu = true }, enabled = localFile != null) {
+                            Icon(Icons.Rounded.Download, contentDescription = "Save options")
+                        }
+                        DropdownMenu(
+                            expanded = showSaveMenu,
+                            onDismissRequest = { showSaveMenu = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text("Save As…", style = MaterialTheme.typography.bodyMedium)
+                                        Text(
+                                            "Choose folder, Drive, Nextcloud…",
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                    }
+                                },
+                                leadingIcon = { Icon(Icons.Rounded.SaveAs, contentDescription = null) },
+                                onClick = {
+                                    showSaveMenu = false
+                                    launchSaveAs()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Save to Downloads/Plop") },
+                                leadingIcon = { Icon(Icons.Rounded.Download, contentDescription = null) },
+                                onClick = {
+                                    showSaveMenu = false
+                                    saveToDownloads()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Share to app…") },
+                                leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
+                                onClick = {
+                                    showSaveMenu = false
+                                    shareFile()
+                                },
+                            )
+                        }
                     }
                     IconButton(onClick = { shareFile() }, enabled = localFile != null) {
                         Icon(Icons.Rounded.Share, contentDescription = "Share file")
