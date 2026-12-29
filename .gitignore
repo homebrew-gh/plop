@@ -12,3 +12,10 @@ node_modules/
 /packages/start9/.pack/
 /packages/start9/*.s9pk
 *.tsbuildinfo
+/android/.gradle/
+/android/build/
+/android/app/build/
+/android/app/.cxx/
+/android/local.properties
+/android/third_party/whisper.cpp/
+/android/app/src/main/assets/models/*.bin
