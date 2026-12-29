@@ -13,6 +13,7 @@ Self-hosted two-way airlock and dispatch tray between humans (Android / Web) and
 - [`INVARIANTS.md`](INVARIANTS.md) — Crate and Plop security invariants (P1–P10).
 - [`PROPOSALS.md`](PROPOSALS.md) — Confirmed decisions (D1–D7) and PL1–PL3 notes.
 - [`MILESTONES.md`](MILESTONES.md) — Build milestones (M1–M4).
+- [`docs/RELEASE_GUIDE.md`](docs/RELEASE_GUIDE.md) — CI, signing secrets, versioning, and releasing StartOS packages + Android APK.
 - [`docs/openapi.json`](docs/openapi.json) — Machine-readable route manifest checked by `openapi_drift`.
 
 ## Agents (M2)

@@ -8,6 +8,7 @@ WHISPER_DIR="$ANDROID_DIR/third_party/whisper.cpp"
 MODEL_DIR="$ANDROID_DIR/app/src/main/assets/models"
 MODEL_FILE="$MODEL_DIR/ggml-base.en-q5_1.bin"
 MODEL_URL="https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en-q5_1.bin"
+MODEL_SHA256="4baf70dd0d7c4247ba2b81fafd9c01005ac77c2f9ef064e00dcf195d0e2fdd2f"
 
 SOURCE_ONLY=false
 if [[ "${1:-}" == "--source-only" ]]; then
@@ -45,4 +46,18 @@ if (( size < 40000000 )); then
   echo "ERROR: $MODEL_FILE is smaller than 40 MB ($size bytes)." >&2
   exit 1
 fi
+
+if command -v sha256sum >/dev/null 2>&1; then
+  actual="$(sha256sum "$MODEL_FILE" | awk '{print $1}')"
+elif command -v shasum >/dev/null 2>&1; then
+  actual="$(shasum -a 256 "$MODEL_FILE" | awk '{print $1}')"
+else
+  echo "ERROR: sha256sum or shasum is required to verify $MODEL_FILE." >&2
+  exit 1
+fi
+if [[ "$actual" != "$MODEL_SHA256" ]]; then
+  echo "ERROR: SHA-256 mismatch for $MODEL_FILE (got $actual, expected $MODEL_SHA256)." >&2
+  exit 1
+fi
+echo "SHA-256 verified: $actual"
 echo "Done."

@@ -1,0 +1,38 @@
+name: Plop server
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - "server/**"
+      - "agents/**"
+      - "docs/openapi.json"
+      - ".github/workflows/server.yml"
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    name: Server tests and clippy
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server
+
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
