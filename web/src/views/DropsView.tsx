@@ -9,11 +9,19 @@ interface DropsViewProps {
   household: string
   drops: Drop[]
   onRefresh: () => Promise<void>
+  onOpenSafety: () => void
   onToast: (msg: string, undo?: () => void) => void
   onError: (msg: string) => void
 }
 
-export function DropsView({ household, drops, onRefresh, onToast, onError }: DropsViewProps) {
+export function DropsView({
+  household,
+  drops,
+  onRefresh,
+  onOpenSafety,
+  onToast,
+  onError,
+}: DropsViewProps) {
   const [shelf, setShelf] = useState<'new' | 'kept'>('new')
   const [modeFilter, setModeFilter] = useState<'all' | 'worker' | 'drop_only'>('all')
   const [query, setQuery] = useState('')
@@ -158,12 +166,58 @@ export function DropsView({ household, drops, onRefresh, onToast, onError }: Dro
       {filtered.length === 0 ? (
         <div className="empty-state">
           <img src="/logo.svg" alt="" style={{ width: 52, height: 52, opacity: 0.9 }} />
-          <strong>{shelf === 'new' ? 'Nothing waiting on the lilypad' : 'No kept documents yet'}</strong>
-          <span className="small">
-            {shelf === 'new'
-              ? 'When Hermes or a drop-only agent leaves a file, it lands here.'
-              : 'Press Pick Up on any drop to move it here permanently.'}
-          </span>
+          {drops.length === 0 ? (
+            <>
+              <span className="small">
+                No documents from agents yet. Finished files left by your agents land here.
+              </span>
+              <button type="button" className="btn btn-primary" onClick={onOpenSafety}>
+                Connect an agent
+              </button>
+            </>
+          ) : modeFilter !== 'all' || query.trim() !== '' ? (
+            <>
+              <span className="small">No documents match your filters.</span>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setModeFilter('all')
+                  setQuery('')
+                }}
+              >
+                Clear filters
+              </button>
+            </>
+          ) : shelf === 'new' ? (
+            <>
+              <span className="small">No new documents right now.</span>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setShelf('kept')
+                  setFileIdx(0)
+                }}
+              >
+                Show Kept
+              </button>
+            </>
+          ) : (
+            <>
+              <span className="small">No kept documents yet.</span>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setShelf('new')
+                  setFileIdx(0)
+                }}
+              >
+                Show New
+              </button>
+            </>
+          )}
         </div>
       ) : (
         <div className="split">

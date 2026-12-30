@@ -4,9 +4,9 @@ import {
   LogOut,
   Menu,
   Send,
+  Settings,
   ShieldCheck,
   Tag as TagIcon,
-  User,
   X,
 } from 'lucide-react'
 import {
@@ -25,6 +25,7 @@ import {
   logout,
 } from './lib/api'
 import { parseHashToken } from './lib/format'
+import { decideInitialOnboarding, patchPreferences } from './lib/onboarding'
 import type {
   AgentPolicy,
   AgentWebhook,
@@ -33,6 +34,7 @@ import type {
   Household,
   Job,
   MintedToken,
+  OnboardingState,
   Tag,
   UserProfile,
 } from './lib/types'
@@ -75,6 +77,7 @@ export function App() {
   const toastIdRef = useRef(1)
   const cursorRef = useRef<string | null>(null)
   const pollInFlightRef = useRef(false)
+  const onboardingCheckedRef = useRef<Set<string>>(new Set())
 
   const pushToast = useCallback((message: string, onUndo?: () => void) => {
     const id = toastIdRef.current++
@@ -107,8 +110,32 @@ export function App() {
     setTokens(tokList)
     setPolicies(pList)
     setWebhooks(wList)
-    setPrefs(prefRes.preferences ?? {})
-    setPrefsVersion(prefRes.version ?? 0)
+    let loadedPrefs = prefRes.preferences ?? {}
+    let loadedVersion = prefRes.version ?? 0
+    if (!onboardingCheckedRef.current.has(slug)) {
+      onboardingCheckedRef.current.add(slug)
+      const initial = decideInitialOnboarding(
+        loadedPrefs,
+        tList.length > 0 || jList.length > 0 || dList.length > 0,
+      )
+      if (initial) {
+        try {
+          const saved = await patchPreferences(slug, (cur) => {
+            if (cur.onboarding && (cur.onboarding.started !== undefined || cur.onboarding.dismissed !== undefined)) {
+              return cur
+            }
+            return { ...cur, onboarding: initial }
+          })
+          loadedPrefs = saved.preferences
+          loadedVersion = saved.version
+        } catch {
+          // Leave retry possible on next full load if saving initial state failed.
+          onboardingCheckedRef.current.delete(slug)
+        }
+      }
+    }
+    setPrefs(loadedPrefs)
+    setPrefsVersion(loadedVersion)
     setTranscribeEnabled(trEnabled)
     if (!cursorRef.current) {
       try {
@@ -211,6 +238,33 @@ export function App() {
     setUser(profile)
   }, [])
 
+  const handleUpdateOnboarding = useCallback(
+    async (updater: (current: OnboardingState) => OnboardingState) => {
+      if (!household) return
+      try {
+        const saved = await patchPreferences(household, (cur) => ({
+          ...cur,
+          onboarding: updater(cur.onboarding ?? {}),
+        }))
+        setPrefs(saved.preferences)
+        setPrefsVersion(saved.version)
+      } catch (err) {
+        pushError(err instanceof Error ? err.message : 'Could not save getting started progress')
+      }
+    },
+    [household, pushError],
+  )
+
+  const handleShowGettingStarted = useCallback(async () => {
+    await handleUpdateOnboarding((cur) => ({
+      ...cur,
+      started: true,
+      dismissed: false,
+      force_show: true,
+    }))
+    setTab('queue')
+  }, [handleUpdateOnboarding])
+
   const handleSignOut = async () => {
     try {
       await logout()
@@ -218,6 +272,7 @@ export function App() {
       // clear local state even if session expired
     }
     cursorRef.current = null
+    onboardingCheckedRef.current.clear()
     setUser(null)
     setTab('queue')
     setTags([])
@@ -401,7 +456,7 @@ export function App() {
             className={`btn btn-sm ${tab === 'account' ? 'btn-secondary' : ''}`}
             onClick={() => selectTab('account')}
           >
-            <User size={14} /> Account
+            <Settings size={14} /> Settings
           </button>
 
           <button type="button" className="btn btn-sm" onClick={handleSignOut}>
@@ -414,13 +469,16 @@ export function App() {
         {tab === 'queue' && (
           <QueueView
             household={household}
+            householdRole={currentHousehold?.role ?? 'contributor'}
             tags={tags}
             jobs={jobs}
-            appUrls={prefs.app_urls ?? {}}
+            prefs={prefs}
             transcribeEnabled={transcribeEnabled}
             onRefresh={refresh}
             onTagCreated={(t) => setTags((prev) => [...prev, t])}
+            onUpdateOnboarding={handleUpdateOnboarding}
             onOpenSafety={() => setTab('safety')}
+            onOpenSettings={() => setTab('account')}
             onToast={pushToast}
             onError={pushError}
           />
@@ -430,6 +488,7 @@ export function App() {
             household={household}
             drops={drops}
             onRefresh={refresh}
+            onOpenSafety={() => setTab('safety')}
             onToast={pushToast}
             onError={pushError}
           />
@@ -465,6 +524,7 @@ export function App() {
             household={household}
             householdRole={currentHousehold?.role ?? 'contributor'}
             onProfileUpdated={refreshProfile}
+            onShowGettingStarted={() => void handleShowGettingStarted()}
             onToast={pushToast}
             onError={pushError}
           />

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { KeyRound } from 'lucide-react'
 import { ApiError, login, nostrChallenge, nostrVerify } from '../lib/api'
+import { CANT_SIGN_IN_MESSAGE } from '../lib/onboarding'
 
 declare global {
   interface Window {
@@ -21,6 +22,7 @@ export function LoginView({ onSignedIn }: LoginViewProps) {
   const [remember, setRemember] = useState(true)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const hasNostrExtension = typeof window !== 'undefined' && Boolean(window.nostr)
 
   const handlePassword = async (e: FormEvent) => {
     e.preventDefault()
@@ -112,14 +114,23 @@ export function LoginView({ onSignedIn }: LoginViewProps) {
           </button>
         </form>
 
-        {typeof window !== 'undefined' && window.nostr && (
-          <>
-            <hr className="divider" />
-            <button type="button" className="btn" onClick={handleNostr} disabled={busy}>
-              <KeyRound size={15} /> Sign in with Nostr Extension
-            </button>
-          </>
+        {hasNostrExtension && (
+          <details className="disclosure">
+            <summary className="disclosure-summary">Use a Nostr key instead</summary>
+            <div className="disclosure-body">
+              <button type="button" className="btn" style={{ width: '100%' }} onClick={handleNostr} disabled={busy}>
+                <KeyRound size={15} /> Sign in with Nostr Extension
+              </button>
+            </div>
+          </details>
         )}
+
+        <details className="disclosure">
+          <summary className="disclosure-summary">Can’t sign in?</summary>
+          <div className="disclosure-body small muted">
+            {CANT_SIGN_IN_MESSAGE}
+          </div>
+        </details>
 
         <p className="tiny muted" style={{ margin: 0, textAlign: 'center' }}>
           Zero cloud drives · Zero downstream app keys · Self-hosted on Start9

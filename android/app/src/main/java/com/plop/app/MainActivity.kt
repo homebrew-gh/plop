@@ -46,6 +46,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.plop.app.ui.components.WorkerPresenceChip
+import com.plop.app.ui.screens.ChangeServerAddressScreen
 import com.plop.app.ui.screens.DropsScreen
 import com.plop.app.ui.screens.FileViewerScreen
 import com.plop.app.ui.screens.FileViewerTarget
@@ -108,17 +109,29 @@ private fun PlopRoot(container: PlopContainer) {
     if (!account.signedIn) {
         LoginScreen(
             repository = repo,
-            initialAddress = account.address,
+            account = account,
         )
         return
     }
 
     var currentTab by remember { mutableStateOf(PlopTab.Queue) }
     var viewingFile by remember { mutableStateOf<FileViewerTarget?>(null) }
+    var changingAddress by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     val reviewCount = jobs.count { it.status == "needs_review" }
     val newDropsCount = drops.count { it.state == "new" }
+
+    if (changingAddress) {
+        BackHandler { changingAddress = false }
+        ChangeServerAddressScreen(
+            repository = repo,
+            currentAddress = account.address,
+            onDone = { changingAddress = false },
+            onCancel = { changingAddress = false },
+        )
+        return
+    }
 
     if (viewingFile != null) {
         BackHandler { viewingFile = null }
@@ -210,6 +223,7 @@ private fun PlopRoot(container: PlopContainer) {
                     repository = repo,
                     snackbarHostState = snackbarHostState,
                     onOpenFile = { viewingFile = it },
+                    onConnectAgent = { currentTab = PlopTab.Safety },
                 )
                 PlopTab.Tags -> TagsScreen(
                     repository = repo,
@@ -220,6 +234,7 @@ private fun PlopRoot(container: PlopContainer) {
                     repository = repo,
                     transcriber = transcriber,
                     snackbarHostState = snackbarHostState,
+                    onChangeAddress = { changingAddress = true },
                 )
             }
         }

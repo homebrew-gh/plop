@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react'
-import { Lock, X } from 'lucide-react'
+import { Lock, Sparkles, X } from 'lucide-react'
 import { createTag } from '../lib/api'
 import { slugify } from '../lib/format'
+import { seedStarterTags, STARTER_TAGS } from '../lib/starterTags'
 import type { Tag, Visibility } from '../lib/types'
 import { MicButton } from './MicButton'
 
@@ -11,12 +12,22 @@ const ICONS = ['tag', 'wallet', 'shield', 'file-text', 'receipt', 'sparkles', 'h
 interface TagModalProps {
   household: string
   transcribeEnabled: boolean
+  existingTags?: Tag[]
+  onSeededStarterTags?: (created: Tag[]) => void
   onClose: () => void
   onCreated: (tag: Tag) => void
   onError: (msg: string) => void
 }
 
-export function TagModal({ household, transcribeEnabled, onClose, onCreated, onError }: TagModalProps) {
+export function TagModal({
+  household,
+  transcribeEnabled,
+  existingTags,
+  onSeededStarterTags,
+  onClose,
+  onCreated,
+  onError,
+}: TagModalProps) {
   const [name, setName] = useState('')
   const [slug, setSlug] = useState('')
   const [slugTouched, setSlugTouched] = useState(false)
@@ -31,7 +42,30 @@ export function TagModal({ household, transcribeEnabled, onClose, onCreated, onE
   const [instructions, setInstructions] = useState('')
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
+  const [seeding, setSeeding] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+
+  const missingStarterSlugs = onSeededStarterTags
+    ? STARTER_TAGS.filter(
+        (spec) => !(existingTags ?? []).some((t) => t.slug.toLowerCase() === spec.slug.toLowerCase()),
+      ).map((spec) => `#${spec.slug}`)
+    : []
+
+  const handleSeedStarters = async () => {
+    if (!onSeededStarterTags) return
+    setErr(null)
+    setSeeding(true)
+    try {
+      const created = await seedStarterTags(household, existingTags ?? [])
+      onSeededStarterTags(created)
+    } catch (e2) {
+      const msg = e2 instanceof Error ? e2.message : 'Failed to add starter tags'
+      setErr(msg)
+      onError(msg)
+    } finally {
+      setSeeding(false)
+    }
+  }
 
   const handleName = (v: string) => {
     setName(v)
@@ -92,6 +126,23 @@ export function TagModal({ household, transcribeEnabled, onClose, onCreated, onE
             <X size={18} />
           </button>
         </div>
+
+        {missingStarterSlugs.length > 0 && (
+          <div className="well between" style={{ flexWrap: 'wrap', gap: 10 }}>
+            <span className="small muted">
+              Want a head start? Add {missingStarterSlugs.join(', ')}.
+            </span>
+            <button
+              id="tag-modal-seed-starters"
+              type="button"
+              className="btn btn-sm"
+              disabled={busy || seeding}
+              onClick={handleSeedStarters}
+            >
+              <Sparkles size={13} /> {seeding ? 'Adding…' : 'Add Starter Tags'}
+            </button>
+          </div>
+        )}
 
         {err && <div className="callout callout-err">{err}</div>}
 

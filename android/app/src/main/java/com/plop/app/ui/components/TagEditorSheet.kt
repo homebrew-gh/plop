@@ -28,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -69,6 +70,7 @@ fun TagEditorSheet(
     transcriber: VoiceTranscriber,
     onDismiss: () -> Unit,
     onSave: suspend (TagWrite, existingId: String?, expectedVersion: Int?) -> Result<TagRecord>,
+    onSeedStarterTags: (suspend () -> Result<List<TagRecord>>)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -89,6 +91,7 @@ fun TagEditorSheet(
 
     var inspectPayload by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
+    var seeding by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     val iconChoices = listOf("tag", "wallet", "shield", "file-text", "receipt", "home", "briefcase", "sparkles")
@@ -117,6 +120,38 @@ fun TagEditorSheet(
                 )
                 IconButton(onClick = onDismiss) {
                     Icon(Icons.Rounded.Close, contentDescription = "Close")
+                }
+            }
+
+            if (existing == null && onSeedStarterTags != null) {
+                PondCard(containerColor = PondColors.Well, contentPadding = 12.dp, cornerRadius = 14.dp) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "Add #paycheck, #warranty, and #summarize",
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                seeding = true
+                                errorMsg = null
+                                scope.launch {
+                                    val res = onSeedStarterTags()
+                                    seeding = false
+                                    res.onSuccess { onDismiss() }
+                                        .onFailure { errorMsg = it.message ?: "Failed to add starter tags." }
+                                }
+                            },
+                            enabled = !saving && !seeding,
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Text(if (seeding) "Adding…" else "Add Starter Tags", fontSize = 12.sp)
+                        }
+                    }
                 }
             }
 

@@ -13,7 +13,6 @@ import {
   RotateCcw,
   Save,
   Send,
-  Sparkles,
   Trash2,
   Upload,
   X,
@@ -40,9 +39,10 @@ import {
   MAX_UPLOAD_BYTES,
   resolveReviewUrl,
 } from '../lib/format'
-import { seedStarterTags } from '../lib/starterTags'
-import type { FileMeta, Job, JobStatus, Tag, Visibility } from '../lib/types'
+import { isGettingStartedVisible } from '../lib/onboarding'
+import type { AppPreferences, FileMeta, Job, JobStatus, OnboardingState, Tag, Visibility } from '../lib/types'
 import { FilePreview } from '../components/FilePreview'
+import { GettingStartedCard } from '../components/GettingStartedCard'
 import { MicButton } from '../components/MicButton'
 import { TagModal } from '../components/TagModal'
 
@@ -66,26 +66,32 @@ const FILTERS: { key: string; label: string }[] = [
 
 interface QueueViewProps {
   household: string
+  householdRole: 'owner' | 'contributor' | 'reader'
   tags: Tag[]
   jobs: Job[]
-  appUrls: Record<string, string>
+  prefs: AppPreferences
   transcribeEnabled: boolean
   onRefresh: () => Promise<void>
   onTagCreated: (tag: Tag) => void
+  onUpdateOnboarding: (updater: (current: OnboardingState) => OnboardingState) => Promise<void>
   onOpenSafety: () => void
+  onOpenSettings: () => void
   onToast: (msg: string, undo?: () => void) => void
   onError: (msg: string) => void
 }
 
 export function QueueView({
   household,
+  householdRole,
   tags,
   jobs,
-  appUrls,
+  prefs,
   transcribeEnabled,
   onRefresh,
   onTagCreated,
+  onUpdateOnboarding,
   onOpenSafety,
+  onOpenSettings,
   onToast,
   onError,
 }: QueueViewProps) {
@@ -99,7 +105,6 @@ export function QueueView({
   const [vis, setVis] = useState<Visibility>('private')
   const [submitting, setSubmitting] = useState(false)
   const [uploadProgress, setUploadProgress] = useState<string | null>(null)
-  const [seedingTags, setSeedingTags] = useState(false)
   const [editingNote, setEditingNote] = useState(false)
   const [draftNote, setDraftNote] = useState('')
   const [actionBusy, setActionBusy] = useState(false)
@@ -113,6 +118,8 @@ export function QueueView({
   } | null>(null)
 
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const noteInputRef = useRef<HTMLTextAreaElement | null>(null)
+  const quickDropRef = useRef<HTMLFormElement | null>(null)
 
   const sortedTags = useMemo(
     () =>
@@ -222,23 +229,6 @@ export function QueueView({
     return () => window.removeEventListener('paste', onPaste)
   }, [showTagModal, previewTarget, addFileObjects, onToast])
 
-  const handleSeedStarterTags = async () => {
-    setSeedingTags(true)
-    try {
-      const created = await seedStarterTags(household, tags)
-      await onRefresh()
-      onToast(
-        created.length > 0
-          ? `Added ${created.map((t) => `#${t.slug}`).join(', ')}.`
-          : 'Starter tags already exist.',
-      )
-    } catch (err) {
-      onError(err instanceof Error ? err.message : 'Failed to add starter tags')
-    } finally {
-      setSeedingTags(false)
-    }
-  }
-
   const handleSaveNote = async () => {
     if (!activeJob) return
     setActionBusy(true)
@@ -331,6 +321,9 @@ export function QueueView({
     }
   }
 
+  const appUrls = prefs.app_urls ?? {}
+  const showGettingStarted = isGettingStartedVisible(prefs.onboarding, tags.length > 0)
+
   const reviewUrl = activeJob
     ? resolveReviewUrl(appUrls, activeJob.target_app, activeJob.target_path)
     : null
@@ -349,8 +342,39 @@ export function QueueView({
         </button>
       </div>
 
+      {showGettingStarted && prefs.onboarding && (
+        <GettingStartedCard
+          onboarding={prefs.onboarding}
+          hasTag={tags.length > 0}
+          isOwner={householdRole === 'owner'}
+          onAddTag={() => setShowTagModal(true)}
+          onTogglePhone={(checked) =>
+            void onUpdateOnboarding((cur) => ({
+              ...cur,
+              phone_connected: checked,
+              ...(checked && tags.length > 0 && cur.backup_done ? { force_show: false } : {}),
+            }))
+          }
+          onToggleBackup={(checked) =>
+            void onUpdateOnboarding((cur) => ({
+              ...cur,
+              backup_done: checked,
+              ...(checked && tags.length > 0 && cur.phone_connected ? { force_show: false } : {}),
+            }))
+          }
+          onDismiss={() =>
+            void onUpdateOnboarding((cur) => ({
+              ...cur,
+              dismissed: true,
+              force_show: false,
+            }))
+          }
+          onOpenSettings={onOpenSettings}
+        />
+      )}
+
       {/* Quick Plop Bar */}
-      <form className="quick-drop" onSubmit={handleSubmit}>
+      <form ref={quickDropRef} className="quick-drop" onSubmit={handleSubmit}>
         <div
           className={`dropzone ${dragging ? 'dragging' : ''}`}
           onDragOver={(e) => {
@@ -440,17 +464,6 @@ export function QueueView({
             >
               <Plus size={13} /> New tag
             </button>
-            {tags.length === 0 && (
-              <button
-                id="queue-seed-starters-btn"
-                type="button"
-                className="tag-chip"
-                disabled={seedingTags}
-                onClick={handleSeedStarterTags}
-              >
-                <Sparkles size={13} /> {seedingTags ? 'Adding…' : 'Add starter tags'}
-              </button>
-            )}
           </div>
 
           {selectedTag && (
@@ -495,6 +508,7 @@ export function QueueView({
             />
           </div>
           <textarea
+            ref={noteInputRef}
             id="quick-note-input"
             className="textarea"
             rows={2}
@@ -558,8 +572,37 @@ export function QueueView({
       {filteredJobs.length === 0 ? (
         <div className="empty-state">
           <img src="/logo.svg" alt="" style={{ width: 52, height: 52, opacity: 0.9 }} />
-          <strong>Pond is calm</strong>
-          <span className="small">No jobs in this filter yet. Drop a file or note above to dispatch work.</span>
+          {jobs.length === 0 ? (
+            <>
+              <span className="small">
+                No jobs yet. Drop a file or quick note for an agent to pick up.
+              </span>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  quickDropRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                  noteInputRef.current?.focus()
+                }}
+              >
+                Add a job
+              </button>
+            </>
+          ) : (
+            <>
+              <span className="small">No jobs match your filters.</span>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setFilter('all')
+                  setQuery('')
+                }}
+              >
+                Clear filters
+              </button>
+            </>
+          )}
         </div>
       ) : (
         <div className="split">
@@ -869,6 +912,17 @@ export function QueueView({
         <TagModal
           household={household}
           transcribeEnabled={transcribeEnabled}
+          existingTags={tags}
+          onSeededStarterTags={async (created) => {
+            setShowTagModal(false)
+            if (created[0]) pickTag(created[0])
+            await onRefresh()
+            onToast(
+              created.length > 0
+                ? `Added ${created.map((t) => `#${t.slug}`).join(', ')}.`
+                : 'Starter tags already exist.',
+            )
+          }}
           onClose={() => setShowTagModal(false)}
           onCreated={(t) => {
             onTagCreated(t)

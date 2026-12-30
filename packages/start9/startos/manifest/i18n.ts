@@ -9,5 +9,5 @@ export const long = {
 
 export const installAlert = {
   en_US:
-    'Before the first start, run the "Create First Account" action to create your admin account. Then open the Web UI and configure Outbound & Voice if you want wake webhooks to reach your desktop agent.',
+    'Create your account before starting Plop, and save both the username and password in your password manager in an entry named Plop.',
 }

@@ -97,6 +97,9 @@ interface PlopDao {
     @Query("DELETE FROM pending_plops WHERE externalId = :externalId")
     suspend fun deletePending(externalId: String)
 
+    @Query("SELECT COUNT(*) FROM pending_plops")
+    suspend fun countPending(): Int
+
     @Query("DELETE FROM pending_plops")
     suspend fun clearPending()
 }

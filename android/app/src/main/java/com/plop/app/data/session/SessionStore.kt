@@ -50,8 +50,17 @@ class SessionStore(context: Context) {
     }
 
     fun clearAuthKeepAddress() {
-        val addr = _state.value.address
-        update { AccountState(address = addr) }
+        val cur = _state.value
+        val prevId = cur.userId.ifBlank { cur.previousUserId }
+        val prevName = cur.username.ifBlank { cur.previousUsername }
+        update {
+            AccountState(
+                address = cur.address,
+                setupStep = if (cur.address.isNotBlank()) "sign_in" else "",
+                previousUserId = prevId,
+                previousUsername = prevName,
+            )
+        }
     }
 
     private companion object {

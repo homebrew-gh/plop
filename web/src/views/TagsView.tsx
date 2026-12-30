@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Code2, Lock, Pin, Plus, Save, Sparkles, Trash2 } from 'lucide-react'
+import { Code2, Lock, Pin, Plus, Save, Trash2 } from 'lucide-react'
 import { deleteTag, restoreTag, updateTag } from '../lib/api'
-import { seedStarterTags } from '../lib/starterTags'
 import type { Tag, Visibility } from '../lib/types'
 import { MicButton } from '../components/MicButton'
 import { TagModal } from '../components/TagModal'
@@ -169,37 +168,10 @@ export function TagsView({
       {sorted.length === 0 ? (
         <div className="empty-state">
           <img src="/logo.svg" alt="" style={{ width: 52, height: 52 }} />
-          <strong>No tags yet</strong>
-          <span className="small">Create a tag like #paycheck, #warranty, or #summarize to reuse instructions.</span>
-          <div className="row-wrap" style={{ justifyContent: 'center' }}>
-            <button type="button" className="btn btn-primary" onClick={() => setShowModal(true)}>
-              <Plus size={15} /> Create your first tag
-            </button>
-            <button
-              id="tags-seed-starters"
-              type="button"
-              className="btn"
-              disabled={busy}
-              onClick={async () => {
-                setBusy(true)
-                try {
-                  const created = await seedStarterTags(household, tags)
-                  await onRefresh()
-                  onToast(
-                    created.length > 0
-                      ? `Added ${created.map((t) => `#${t.slug}`).join(', ')}.`
-                      : 'Starter tags already exist.',
-                  )
-                } catch (err) {
-                  onError(err instanceof Error ? err.message : 'Failed to add starter tags')
-                } finally {
-                  setBusy(false)
-                }
-              }}
-            >
-              <Sparkles size={14} /> Add Starter Tags (#paycheck, #warranty, #summarize)
-            </button>
-          </div>
+          <span className="small">No tags yet. Save reusable instructions for jobs you send often.</span>
+          <button type="button" className="btn btn-primary" onClick={() => setShowModal(true)}>
+            <Plus size={15} /> Add a tag
+          </button>
         </div>
       ) : (
         <div className="split">
@@ -436,6 +408,17 @@ export function TagsView({
         <TagModal
           household={household}
           transcribeEnabled={transcribeEnabled}
+          existingTags={tags}
+          onSeededStarterTags={async (created) => {
+            setShowModal(false)
+            if (created[0]) setSelectedId(created[0].id)
+            await onRefresh()
+            onToast(
+              created.length > 0
+                ? `Added ${created.map((t) => `#${t.slug}`).join(', ')}.`
+                : 'Starter tags already exist.',
+            )
+          }}
           onClose={() => setShowModal(false)}
           onCreated={async (t) => {
             setShowModal(false)

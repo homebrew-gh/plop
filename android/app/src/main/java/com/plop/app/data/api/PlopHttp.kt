@@ -2,7 +2,6 @@ package com.plop.app.data.api
 
 import com.plop.app.data.model.AgentPolicy
 import com.plop.app.data.model.AgentWebhook
-import com.plop.app.data.model.AppPreferences
 import com.plop.app.data.model.ChangesResponse
 import com.plop.app.data.model.DropRecord
 import com.plop.app.data.model.HealthInfo
@@ -54,10 +53,10 @@ class Unreachable(val reason: Reason, cause: Throwable? = null) : Exception(caus
     enum class Reason { OFFLINE, NOT_FOUND, UNTRUSTED_CERTIFICATE, WRONG_NAME }
 
     fun explain(): String = when (reason) {
-        Reason.UNTRUSTED_CERTIFICATE -> "This phone doesn't trust your server's certificate yet. Install your Start9 root CA on Android."
-        Reason.WRONG_NAME -> "Your server's certificate doesn't match this address. Use one of the addresses StartOS lists for Plop."
-        Reason.NOT_FOUND -> "Couldn't resolve that address. `.local` only works on home Wi-Fi — try your LAN IP or StartTunnel."
-        Reason.OFFLINE -> "Your Plop server didn't answer. Check your network/VPN and that Plop is running."
+        Reason.UNTRUSTED_CERTIFICATE -> OnboardingCopy.ERR_UNTRUSTED_CERT
+        Reason.WRONG_NAME -> OnboardingCopy.ERR_CERT_WRONG_NAME
+        Reason.NOT_FOUND -> OnboardingCopy.ERR_ADDRESS_NOT_FOUND
+        Reason.OFFLINE -> OnboardingCopy.ERR_NO_ANSWER
     }
 }
 
@@ -115,9 +114,9 @@ class PlopHttp(
     suspend fun getPreferences(slug: String): PreferencesResponse =
         decode(call("GET", "/households/${enc(slug)}/preferences", null, null))
 
-    suspend fun putPreferences(slug: String, prefs: AppPreferences, expectedVersion: Int?) {
+    suspend fun putPreferences(slug: String, prefs: JsonObject, expectedVersion: Int?) {
         val body = buildJsonObject {
-            put("preferences", json.encodeToJsonElement(AppPreferences.serializer(), prefs))
+            put("preferences", prefs)
             if (expectedVersion != null) put("expected_version", expectedVersion)
         }
         callJson("PUT", "/households/${enc(slug)}/preferences", body.toString())
@@ -471,25 +470,24 @@ class PlopHttp(
 
         fun enc(s: String): String = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 
-        fun parseAddress(typed: String, allowHttp: Boolean): HttpUrl? {
-            val trimmed = typed.trim().trimEnd('/')
-            if (trimmed.isEmpty()) return null
-            val candidate = if ("://" in trimmed) trimmed else "https://$trimmed"
-            val parsed = candidate.toHttpUrlOrNull() ?: return null
-            if (!parsed.isHttps && !allowHttp) return null
-            return HttpUrl.Builder()
-                .scheme(parsed.scheme)
-                .host(parsed.host)
-                .port(parsed.port)
-                .build()
-        }
+        fun parseAddress(typed: String, allowHttp: Boolean): HttpUrl? =
+            ServerAddressParser.parseTypedAddress(typed, allowHttp)
 
-        private fun reasonFor(e: IOException): Unreachable.Reason = when {
-            e is SSLPeerUnverifiedException -> Unreachable.Reason.WRONG_NAME
-            e is SSLHandshakeException || e.cause is CertificateException || e.cause is CertPathValidatorException ->
-                Unreachable.Reason.UNTRUSTED_CERTIFICATE
-            e is UnknownHostException -> Unreachable.Reason.NOT_FOUND
-            else -> Unreachable.Reason.OFFLINE
+        internal fun reasonFor(e: Throwable): Unreachable.Reason {
+            var cur: Throwable? = e
+            val seen = HashSet<Throwable>()
+            while (cur != null && seen.add(cur)) {
+                when (cur) {
+                    is SSLPeerUnverifiedException -> return Unreachable.Reason.WRONG_NAME
+                    is SSLHandshakeException,
+                    is CertificateException,
+                    is CertPathValidatorException,
+                    -> return Unreachable.Reason.UNTRUSTED_CERTIFICATE
+                    is UnknownHostException -> return Unreachable.Reason.NOT_FOUND
+                }
+                cur = cur.cause
+            }
+            return Unreachable.Reason.OFFLINE
         }
     }
 }

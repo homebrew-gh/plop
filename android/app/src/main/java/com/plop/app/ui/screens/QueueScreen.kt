@@ -108,7 +108,6 @@ fun QueueScreen(
     var showCompose by remember { mutableStateOf(false) }
     var composeStaged by remember { mutableStateOf<List<StagedUploadFile>>(emptyList()) }
     var cameraTempFile by remember { mutableStateOf<File?>(null) }
-    var seeding by remember { mutableStateOf(false) }
 
     val tagsById = remember(tags) { tags.associateBy { it.id } }
 
@@ -296,34 +295,37 @@ fun QueueScreen(
 
             if (filteredJobs.isEmpty() && pending.isEmpty()) {
                 item {
-                    EmptyPondCard(
-                        title = if (jobs.isEmpty()) "The pond is quiet" else "No matching jobs",
-                        subtitle = if (tags.isEmpty()) {
-                            "Add starter tags (Paycheck, Warranty, Summarize) or drop a file/note right away."
-                        } else {
-                            "Drop a file, snap a receipt, or share anything from another app to Plop."
-                        },
-                        action = if (tags.isEmpty()) {
-                            {
+                    if (jobs.isEmpty()) {
+                        EmptyPondCard(
+                            title = "No jobs yet",
+                            subtitle = "Drop a file or quick note for an agent to pick up.",
+                            action = {
                                 Button(
-                                    onClick = {
-                                        seeding = true
-                                        scope.launch {
-                                            runCatching { repository.seedStarterTags() }
-                                                .onSuccess { snackbarHostState.showSnackbar("Added ${it.size} starter tags.") }
-                                                .onFailure { snackbarHostState.showSnackbar(it.message ?: "Failed.") }
-                                            seeding = false
-                                        }
-                                    },
-                                    enabled = !seeding,
+                                    onClick = { showCompose = true },
                                     shape = RoundedCornerShape(12.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = PondColors.Teal),
+                                    colors = ButtonDefaults.buttonColors(containerColor = PondColors.Matcha),
                                 ) {
-                                    Text(if (seeding) "Adding…" else "Add starter tags")
+                                    Text("Add a job")
                                 }
-                            }
-                        } else null,
-                    )
+                            },
+                        )
+                    } else {
+                        EmptyPondCard(
+                            title = "No matching jobs",
+                            subtitle = "No jobs match your filters.",
+                            action = {
+                                OutlinedButton(
+                                    onClick = {
+                                        statusFilter = "all"
+                                        search = ""
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                ) {
+                                    Text("Clear filters")
+                                }
+                            },
+                        )
+                    }
                 }
             }
 
