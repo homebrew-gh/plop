@@ -1,7 +1,6 @@
 package com.plop.app
 
 import com.plop.app.data.api.PlopHttp
-import com.plop.app.data.model.AppPreferences
 import com.plop.app.data.model.Formatters
 import com.plop.app.data.model.StarterTags
 import com.plop.app.data.model.UploadedFileRef
@@ -245,16 +244,34 @@ class PlopServerClientTest {
             val unkept = client.unkeepDrop(slug, dropId)
             assertEquals("new", unkept.state)
 
-            // 12. Preferences app_urls & profile display name
+            // 12. Preferences app_urls & profile display name (preserving unrelated keys like onboarding)
             val prefsBefore = client.getPreferences(slug)
-            client.putPreferences(slug, AppPreferences(mapOf("fiatlife" to "https://fiatlife.local")), prefsBefore.version)
+            val seededOnboarding = kotlinx.serialization.json.buildJsonObject {
+                put("started", true)
+                put("dismissed", false)
+                put("phone_connected", true)
+            }
+            val withOnboarding = kotlinx.serialization.json.JsonObject(
+                prefsBefore.preferences + ("onboarding" to seededOnboarding),
+            )
+            client.putPreferences(slug, withOnboarding, prefsBefore.version)
+            val prefsWithOb = client.getPreferences(slug)
+            val merged = com.plop.app.data.model.PreferencesResponse.mergeAppUrlsPreference(
+                prefsWithOb.preferences,
+                mapOf("fiatlife" to "https://fiatlife.local"),
+            )
+            client.putPreferences(slug, merged, prefsWithOb.version)
             val prefsAfter = client.getPreferences(slug)
-            assertEquals("https://fiatlife.local", prefsAfter.preferences.app_urls["fiatlife"])
+            assertEquals("https://fiatlife.local", prefsAfter.appUrls()["fiatlife"])
+            assertEquals(
+                true,
+                prefsAfter.preferences["onboarding"]?.jsonObject?.get("phone_connected")?.jsonPrimitive?.content?.toBoolean(),
+            )
 
             val updatedJob = client.getJob(slug, job1.id)
             assertEquals(
                 "https://fiatlife.local/paychecks/draft/99",
-                Formatters.resolveReviewUrl(prefsAfter.preferences.app_urls, updatedJob.target_app, updatedJob.target_path),
+                Formatters.resolveReviewUrl(prefsAfter.appUrls(), updatedJob.target_app, updatedJob.target_path),
             )
 
             client.patchProfile(displayName = "Sam Pond")

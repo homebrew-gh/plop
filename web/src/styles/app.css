@@ -1014,6 +1014,111 @@ a:hover {
   gap: 18px;
 }
 
+.disclosure {
+  border-top: 1px solid var(--plop-border);
+  padding-top: 12px;
+}
+
+.disclosure-summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--plop-muted);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.disclosure-summary::-webkit-details-marker {
+  display: none;
+}
+
+.disclosure-summary::after {
+  content: '▸';
+  font-size: 11px;
+  transition: transform 0.14s ease;
+}
+
+.disclosure[open] > .disclosure-summary::after {
+  transform: rotate(90deg);
+}
+
+.disclosure-body {
+  margin-top: 10px;
+}
+
+/* ---- Getting Started Card ---- */
+.onboarding-card {
+  border-color: var(--plop-primary);
+}
+
+.onboarding-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--plop-canvas);
+  border: 1px solid var(--plop-border);
+}
+
+.onboarding-row-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.onboarding-check {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  border: 1.5px solid var(--plop-border);
+  background: var(--plop-surface);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--plop-primary-fg);
+  flex-shrink: 0;
+}
+
+.onboarding-check.done {
+  background: var(--plop-primary);
+  border-color: var(--plop-primary);
+}
+
+.onboarding-checkbox {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--plop-primary);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.onboarding-label {
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.onboarding-label-done {
+  font-weight: 500;
+  font-size: 14px;
+  color: var(--plop-muted);
+  text-decoration: line-through;
+}
+
+.inline-link-btn {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--plop-accent);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
 /* ---- Responsive ---- */
 @media (max-width: 960px) {
   .split {

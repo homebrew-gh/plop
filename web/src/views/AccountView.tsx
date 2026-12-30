@@ -9,6 +9,7 @@ import {
   revokeInvitation,
 } from '../lib/api'
 import { formatRelativeTime } from '../lib/format'
+import { CHANGE_PASSWORD_WARNING } from '../lib/onboarding'
 import type { Invitation, TrustedDevice, UserProfile } from '../lib/types'
 
 interface AccountViewProps {
@@ -16,6 +17,7 @@ interface AccountViewProps {
   household: string
   householdRole: 'owner' | 'contributor' | 'reader'
   onProfileUpdated: () => Promise<void>
+  onShowGettingStarted: () => void
   onToast: (msg: string) => void
   onError: (msg: string) => void
 }
@@ -25,6 +27,7 @@ export function AccountView({
   household,
   householdRole,
   onProfileUpdated,
+  onShowGettingStarted,
   onToast,
   onError,
 }: AccountViewProps) {
@@ -169,12 +172,30 @@ export function AccountView({
     <div className="stack-lg">
       <div className="page-header">
         <div>
-          <h1 className="page-title">Account</h1>
+          <h1 className="page-title">Settings</h1>
           <p className="page-subtitle">
             Manage your profile, password, trusted browsers, and household invitations.
           </p>
         </div>
       </div>
+
+      {/* Getting started */}
+      <section className="panel between" style={{ flexWrap: 'wrap', gap: 12 }}>
+        <div>
+          <h2 style={{ fontSize: 18 }}>Getting started</h2>
+          <p className="small muted" style={{ margin: '2px 0 0' }}>
+            Show the first-time setup checklist on the Queue screen again.
+          </p>
+        </div>
+        <button
+          id="settings-show-getting-started"
+          type="button"
+          className="btn btn-sm"
+          onClick={onShowGettingStarted}
+        >
+          Show Getting Started
+        </button>
+      </section>
 
       {/* Profile */}
       <form className="panel stack-md" onSubmit={handleSaveProfile}>
@@ -219,7 +240,7 @@ export function AccountView({
             <KeyRound size={17} /> Change Password
           </h2>
           <p className="small muted" style={{ margin: '2px 0 0' }}>
-            Updating your password signs out other browsers and trusted devices.
+            {CHANGE_PASSWORD_WARNING}
           </p>
         </div>
         <label className="field">

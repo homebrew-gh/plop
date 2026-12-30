@@ -3,7 +3,9 @@ package com.plop.app.data.repo
 import android.content.Context
 import com.plop.app.BuildConfig
 import com.plop.app.data.api.ApiError
+import com.plop.app.data.api.OnboardingCopy
 import com.plop.app.data.api.PlopHttp
+import com.plop.app.data.api.ServerAddressParser
 import com.plop.app.data.api.Unreachable
 import com.plop.app.data.db.CachedDropEntity
 import com.plop.app.data.db.CachedJobEntity
@@ -14,17 +16,19 @@ import com.plop.app.data.db.StagedFileManager
 import com.plop.app.data.model.AccountState
 import com.plop.app.data.model.AgentPolicy
 import com.plop.app.data.model.AgentWebhook
-import com.plop.app.data.model.AppPreferences
 import com.plop.app.data.model.DropRecord
 import com.plop.app.data.model.Formatters
+import com.plop.app.data.model.Household
 import com.plop.app.data.model.JobRecord
 import com.plop.app.data.model.MintedToken
 import com.plop.app.data.model.PingResult
+import com.plop.app.data.model.PreferencesResponse
 import com.plop.app.data.model.StagedUploadFile
 import com.plop.app.data.model.StarterTags
 import com.plop.app.data.model.TagRecord
 import com.plop.app.data.model.TagWrite
 import com.plop.app.data.model.UploadedFileRef
+import com.plop.app.data.model.UserProfile
 import com.plop.app.data.session.SessionStore
 import com.plop.app.data.worker.PlopUploadWorker
 import kotlinx.coroutines.CoroutineScope
@@ -51,6 +55,31 @@ data class SyncStatus(
     val lastSyncedMs: Long = 0L,
     val error: String? = null,
 )
+
+sealed interface ServerProbeResult {
+    data class Ok(val origin: String) : ServerProbeResult
+    data class UntrustedCertificate(val origin: String) : ServerProbeResult
+    data object WrongApp : ServerProbeResult
+    data class Failed(val message: String) : ServerProbeResult
+}
+
+data class PendingAuth(
+    val origin: String,
+    val token: String,
+    val profile: UserProfile,
+    val households: List<Household>,
+)
+
+sealed interface SignInOutcome {
+    data object Success : SignInOutcome
+    data class ConfirmDiscardUnsent(
+        val pendingCount: Int,
+        val previousUsername: String,
+        val newUsername: String,
+        val pendingAuth: PendingAuth,
+    ) : SignInOutcome
+    data class Error(val message: String) : SignInOutcome
+}
 
 class PlopRepository(
     private val context: Context,
@@ -113,37 +142,147 @@ class PlopRepository(
     private fun requireSlug(): String =
         session.state.value.currentHousehold?.slug ?: throw IllegalStateException("No household selected.")
 
-    suspend fun signIn(addressInput: String, username: String, password: String): Result<Unit> = runCatching {
+    /** Unauthenticated health probe — never sends a saved bearer token to a candidate address. */
+    suspend fun probeServer(addressInput: String): ServerProbeResult {
         val url = PlopHttp.parseAddress(addressInput, allowHttp)
-            ?: throw IllegalArgumentException(
-                if (allowHttp) "Enter a valid http(s):// server address."
-                else "Enter a valid https:// server address (e.g. https://plop.local).",
-            )
+            ?: return ServerProbeResult.Failed(OnboardingCopy.ERR_NOT_AN_ADDRESS)
+        val origin = ServerAddressParser.originOf(url)
         val probe = PlopHttp(url, { null })
-        val health = probe.health()
-        if (health.app != "plop") {
-            throw IllegalStateException("That server answered, but it isn't a Plop server.")
+        return try {
+            val health = probe.health()
+            if (health.app == "plop") {
+                ServerProbeResult.Ok(origin)
+            } else {
+                ServerProbeResult.WrongApp
+            }
+        } catch (e: Unreachable) {
+            if (e.reason == Unreachable.Reason.UNTRUSTED_CERTIFICATE) {
+                ServerProbeResult.UntrustedCertificate(origin)
+            } else {
+                ServerProbeResult.Failed(e.explain())
+            }
+        } catch (_: ApiError) {
+            ServerProbeResult.WrongApp
+        } catch (_: Throwable) {
+            ServerProbeResult.Failed(OnboardingCopy.ERR_NO_ANSWER)
         }
-        val loginRes = probe.login(username, password, rememberDevice = true)
-        val token = loginRes.token ?: throw IllegalStateException("Server did not return a bearer token.")
-        val authed = PlopHttp(url, { token })
-        val profile = authed.getProfile()
-        val households = authed.listHouseholds()
-        val slug = households.firstOrNull()?.slug.orEmpty()
+    }
+
+    fun updateSetupProgress(step: String, pendingAddress: String? = null) {
+        session.update {
+            it.copy(
+                setupStep = step,
+                pendingAddress = pendingAddress ?: it.pendingAddress,
+            )
+        }
+    }
+
+    /**
+     * Switches the saved server address after a successful `/api/v1/health` probe.
+     * Immediately drops the old token (never reused on the new address) while keeping
+     * Room cache, unsent `pending_plops`, staged files, and previous user identity.
+     */
+    fun commitVerifiedAddress(origin: String) {
+        stopPolling()
+        val cur = session.state.value
+        val prevId = cur.userId.ifBlank { cur.previousUserId }
+        val prevName = cur.username.ifBlank { cur.previousUsername }
         session.update {
             AccountState(
-                address = url.toString().trimEnd('/'),
-                token = token,
-                userId = profile.id,
-                username = profile.username,
-                displayName = profile.display_name,
-                role = profile.role,
-                households = households,
+                address = origin.trimEnd('/'),
+                token = null,
+                setupStep = "sign_in",
+                pendingAddress = "",
+                previousUserId = prevId,
+                previousUsername = prevName,
+            )
+        }
+    }
+
+    suspend fun signIn(addressInput: String, username: String, password: String): SignInOutcome {
+        return try {
+            val url = PlopHttp.parseAddress(addressInput, allowHttp)
+                ?: return SignInOutcome.Error(OnboardingCopy.ERR_NOT_AN_ADDRESS)
+            val origin = ServerAddressParser.originOf(url)
+            val probe = PlopHttp(url, { null })
+            val health = probe.health()
+            if (health.app != "plop") {
+                return SignInOutcome.Error(OnboardingCopy.ERR_ANOTHER_APP)
+            }
+            val loginRes = probe.login(username, password, rememberDevice = true)
+            val token = loginRes.token ?: return SignInOutcome.Error("Server did not return a bearer token.")
+            val authed = PlopHttp(url, { token })
+            val profile = authed.getProfile()
+            val households = authed.listHouseholds()
+            val pendingAuth = PendingAuth(origin, token, profile, households)
+
+            val prevId = session.state.value.userId.ifBlank { session.state.value.previousUserId }
+            val prevName = session.state.value.username.ifBlank { session.state.value.previousUsername }
+            val isDifferentUser = prevId.isNotBlank() && prevId != profile.id
+            if (isDifferentUser) {
+                val pendingCount = db.dao().countPending()
+                if (pendingCount > 0) {
+                    return SignInOutcome.ConfirmDiscardUnsent(
+                        pendingCount = pendingCount,
+                        previousUsername = prevName.ifBlank { "another account" },
+                        newUsername = profile.username,
+                        pendingAuth = pendingAuth,
+                    )
+                }
+                db.dao().clearTags()
+                db.dao().clearJobs()
+                db.dao().clearDrops()
+            }
+            applySignedInSession(pendingAuth)
+            SignInOutcome.Success
+        } catch (e: Unreachable) {
+            SignInOutcome.Error(e.explain())
+        } catch (e: ApiError) {
+            if (e.status == 401) {
+                SignInOutcome.Error("Invalid username or password.")
+            } else {
+                SignInOutcome.Error(e.message ?: "Sign in failed.")
+            }
+        } catch (t: Throwable) {
+            SignInOutcome.Error(t.message ?: "Sign in failed.")
+        }
+    }
+
+    suspend fun confirmDiscardAndSignIn(pendingAuth: PendingAuth) {
+        db.dao().clearTags()
+        db.dao().clearJobs()
+        db.dao().clearDrops()
+        db.dao().clearPending()
+        stagedFiles.clearAll()
+        applySignedInSession(pendingAuth)
+    }
+
+    suspend fun cancelPendingSignIn(pendingAuth: PendingAuth) {
+        val url = PlopHttp.parseAddress(pendingAuth.origin, allowHttp) ?: return
+        runCatching { PlopHttp(url, { pendingAuth.token }).logout() }
+    }
+
+    private suspend fun applySignedInSession(auth: PendingAuth) {
+        val slug = auth.households.firstOrNull()?.slug.orEmpty()
+        session.update {
+            AccountState(
+                address = auth.origin,
+                token = auth.token,
+                userId = auth.profile.id,
+                username = auth.profile.username,
+                displayName = auth.profile.display_name,
+                role = auth.profile.role,
+                households = auth.households,
                 householdSlug = slug,
                 syncCursor = null,
                 appUrls = emptyMap(),
+                setupStep = "",
+                pendingAddress = "",
+                previousUserId = auth.profile.id,
+                previousUsername = auth.profile.username,
             )
         }
+        runCatching { drainOutbox() }
         refreshAll(forceFull = true)
     }
 
@@ -279,7 +418,7 @@ class PlopRepository(
             }
             session.update {
                 it.copy(
-                    appUrls = fetchedPrefs.preferences.app_urls,
+                    appUrls = fetchedPrefs.appUrls(),
                     syncCursor = cursorNow ?: it.syncCursor,
                 )
             }
@@ -568,15 +707,20 @@ class PlopRepository(
 
     // ---- Preferences & Profile ----
     suspend fun saveAppUrls(urls: Map<String, String>) {
-        val clean = urls.entries
-            .mapNotNull { (k, v) ->
-                val ck = k.trim().lowercase()
-                val cv = v.trim()
-                if (ck.isNotEmpty() && cv.isNotEmpty()) ck to cv else null
+        val http = requireHttp()
+        val slug = requireSlug()
+        for (attempt in 0..1) {
+            val current = http.getPreferences(slug)
+            val merged = PreferencesResponse.mergeAppUrlsPreference(current.preferences, urls)
+            try {
+                http.putPreferences(slug, merged, current.version)
+                refreshAll(forceFull = false)
+                return
+            } catch (e: ApiError) {
+                if (attempt == 0 && e.status == 409) continue
+                throw e
             }
-            .toMap()
-        requireHttp().putPreferences(requireSlug(), AppPreferences(app_urls = clean), _prefsVersion.value)
-        refreshAll(forceFull = false)
+        }
     }
 
     suspend fun updateDisplayName(name: String) {

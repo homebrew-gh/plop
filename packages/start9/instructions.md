@@ -1,14 +1,19 @@
 # Plop on StartOS
 
-Plop is a self-hosted two-way airlock and dispatch tray between you and your AI agents. Plop stores zero keys to FiatLife, CypherLog, email, or cloud drives.
+A self-hosted two-way airlock and dispatch tray between you and your AI agents. Plop stores zero keys to FiatLife, CypherLog, email, or cloud drives.
+
+New to setting up apps on StartOS? Follow [Get started](https://scrappletown.com/get-started/) first.
 
 ## First-time setup
 
-1. Before starting Plop, open **Actions → Create First Account**.
-2. Enter your username (for example `sam`) and household name (`Home`). Optionally paste your `npub` if you also want NIP-07 browser sign-in.
-3. Save the generated one-time password — it is shown only once.
-4. Start Plop and launch the **Web UI**.
-5. Sign in with your username and password.
+1. Before starting Plop, run **Create First Account** (StartOS prompts for it on a fresh install) and choose a username and household name (for example `Home`). Leave the npub field empty unless you already use Nostr.
+2. StartOS makes a password and shows both your username and password. Save both in your password manager now, in an entry named **Plop**. **The password is shown only once.**
+3. Start Plop, open the **Web UI** at an address that begins with `https://`, and sign in with the saved username and password.
+4. Add your first tag.
+5. Make a StartOS backup: open **System**, then **Backups**, and choose **Create**.
+6. Connect your phone: first [trust your server's certificate and set up StartTunnel](https://scrappletown.com/start9/). Then open Plop in StartOS, choose **Interfaces**, and click **QR** next to the `https://` address marked **Private** under your StartTunnel gateway (or the `.local` one if you only use it at home). Scan that code in the Plop app (**Scan the code**) and sign in with the saved username and password. Note: StartTunnel's WireGuard code is different — scan that one in the WireGuard app once per phone.
+
+**Locked out?** Stop Plop, run **Reset an Account**, start it again and open the link it gives you within 24 hours. Your records stay as they are.
 
 ## Optional: Outbound wake webhooks, voice dictation & retention
 

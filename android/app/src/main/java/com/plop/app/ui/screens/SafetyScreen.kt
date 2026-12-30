@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -46,13 +47,19 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.platform.LocalAutofillManager
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.plop.app.data.api.OnboardingCopy
 import com.plop.app.data.model.AgentWebhook
 import com.plop.app.data.model.Formatters
 import com.plop.app.data.model.MintedToken
@@ -70,18 +77,22 @@ fun SafetyScreen(
     repository: PlopRepository,
     transcriber: VoiceTranscriber,
     snackbarHostState: SnackbarHostState,
+    onChangeAddress: () -> Unit = {},
 ) {
     val account by repository.account.collectAsState()
     val tags by repository.tags.collectAsState()
     val policies by repository.policies.collectAsState()
     val webhooks by repository.webhooks.collectAsState()
+    val pendingPlops by repository.pendingPlops.collectAsState()
     val transcribeEnabled by repository.transcribeEnabled.collectAsState()
     val clipboard = LocalClipboardManager.current
+    val autofillManager = LocalAutofillManager.current
     val scope = rememberCoroutineScope()
 
     val whisperStatus = remember { transcriber.status() }
     var micTestResult by remember { mutableStateOf<String?>(null) }
     var micTestError by remember { mutableStateOf<String?>(null) }
+    var confirmSignOut by remember { mutableStateOf(false) }
 
     // Mint agent state
     var showMintDialog by remember { mutableStateOf(false) }
@@ -221,7 +232,17 @@ fun SafetyScreen(
                     Spacer(Modifier.height(10.dp))
                 }
                 if (policies.isEmpty()) {
-                    Text("No agents connected yet.", style = MaterialTheme.typography.bodySmall)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "No agents connected yet. Mint a scoped key for a worker or drop-only agent.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Button(
+                            onClick = { showMintDialog = true },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = PondColors.Matcha),
+                        ) { Text("Mint an agent key") }
+                    }
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         for (policy in policies) {
@@ -413,6 +434,11 @@ fun SafetyScreen(
             PondCard {
                 Text("Account", style = MaterialTheme.typography.titleMedium)
                 Text("${account.username} @ ${account.address}", style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(6.dp))
+                OutlinedButton(
+                    onClick = onChangeAddress,
+                    shape = RoundedCornerShape(12.dp),
+                ) { Text("Change server address") }
                 if (account.households.size > 1) {
                     Spacer(Modifier.height(8.dp))
                     Text("Household", style = MaterialTheme.typography.labelMedium, color = PondColors.Muted)
@@ -451,6 +477,8 @@ fun SafetyScreen(
                 HorizontalDivider(color = PondColors.Border)
                 Spacer(Modifier.height(10.dp))
                 Text("Change Password", style = MaterialTheme.typography.labelMedium, color = PondColors.Muted)
+                Spacer(Modifier.height(4.dp))
+                Text(OnboardingCopy.CHANGE_PASSWORD_WARNING, style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(6.dp))
                 OutlinedTextField(
                     value = curPassword,
@@ -458,7 +486,10 @@ fun SafetyScreen(
                     label = { Text("Current Password") },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics { contentType = ContentType.Password },
                     shape = RoundedCornerShape(12.dp),
                 )
                 Spacer(Modifier.height(6.dp))
@@ -468,7 +499,10 @@ fun SafetyScreen(
                     label = { Text("New Password") },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics { contentType = ContentType.NewPassword },
                     shape = RoundedCornerShape(12.dp),
                 )
                 Spacer(Modifier.height(8.dp))
@@ -482,6 +516,7 @@ fun SafetyScreen(
                             scope.launch {
                                 runCatching { repository.changePassword(curPassword, newPassword) }
                                     .onSuccess {
+                                        autofillManager?.commit()
                                         curPassword = ""
                                         newPassword = ""
                                         snackbarHostState.showSnackbar("Password updated.")
@@ -493,13 +528,43 @@ fun SafetyScreen(
                     ) { Text("Update Password") }
                     Spacer(Modifier.weight(1f))
                     Button(
-                        onClick = { scope.launch { repository.signOut() } },
+                        onClick = {
+                            if (pendingPlops.isNotEmpty()) {
+                                confirmSignOut = true
+                            } else {
+                                scope.launch { repository.signOut() }
+                            }
+                        },
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = PondColors.Rose),
                     ) { Text("Sign Out") }
                 }
             }
         }
+    }
+
+    if (confirmSignOut) {
+        AlertDialog(
+            onDismissRequest = { confirmSignOut = false },
+            title = { Text("Discard unsent changes?") },
+            text = {
+                Text(
+                    "You have ${pendingPlops.size} unsent item(s) waiting to upload. Signing out will discard them.",
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmSignOut = false
+                        scope.launch { repository.signOut() }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = PondColors.Rose),
+                ) { Text("Discard and sign out") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmSignOut = false }) { Text("Cancel") }
+            },
+        )
     }
 
     if (showMintDialog) {

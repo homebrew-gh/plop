@@ -17,11 +17,11 @@ import {
   deleteWebhook,
   mintToken,
   pingWebhook,
-  putPreferences,
   revokeToken,
   updatePolicy,
   updateWebhook,
 } from '../lib/api'
+import { patchPreferences } from '../lib/onboarding'
 import { formatRelativeTime } from '../lib/format'
 import type {
   AgentPolicy,
@@ -52,7 +52,6 @@ export function SafetyView({
   policies,
   webhooks,
   prefs,
-  prefsVersion,
   transcribeEnabled,
   onRefresh,
   onToast,
@@ -78,7 +77,7 @@ export function SafetyView({
     }
     setSavingUrls(true)
     try {
-      await putPreferences(household, { ...prefs, app_urls: nextMap }, prefsVersion)
+      await patchPreferences(household, (current) => ({ ...current, app_urls: nextMap }))
       await onRefresh()
       onToast('Saved target app URLs.')
     } catch (err) {

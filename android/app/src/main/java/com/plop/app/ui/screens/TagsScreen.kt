@@ -98,27 +98,17 @@ fun TagsScreen(
             item {
                 EmptyPondCard(
                     title = "No tags yet",
-                    subtitle = "Add starter tags for Paycheck, Warranty, and Summarize — or make your own.",
+                    subtitle = "Save reusable instructions for jobs you send often.",
                     action = {
                         Button(
                             onClick = {
-                                seeding = true
-                                scope.launch {
-                                    runCatching { repository.seedStarterTags() }
-                                        .onSuccess {
-                                            snackbarHostState.showSnackbar("Added ${it.size} starter tags.")
-                                        }
-                                        .onFailure {
-                                            snackbarHostState.showSnackbar(it.message ?: "Failed to add starter tags.")
-                                        }
-                                    seeding = false
-                                }
+                                editingTag = null
+                                showEditor = true
                             },
-                            enabled = !seeding,
                             shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = PondColors.Teal),
+                            colors = ButtonDefaults.buttonColors(containerColor = PondColors.Matcha),
                         ) {
-                            Text(if (seeding) "Adding…" else "Add starter tags")
+                            Text("Add a tag")
                         }
                     },
                 )
@@ -249,6 +239,16 @@ fun TagsScreen(
                 runCatching {
                     if (id == null || version == null) repository.createTag(write)
                     else repository.updateTag(id, version, write)
+                }
+            },
+            onSeedStarterTags = {
+                runCatching {
+                    val created = repository.seedStarterTags()
+                    snackbarHostState.showSnackbar(
+                        if (created.isEmpty()) "Starter tags already present."
+                        else "Added ${created.size} starter tag(s).",
+                    )
+                    created
                 }
             },
         )

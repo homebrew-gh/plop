@@ -60,6 +60,7 @@ fun DropsScreen(
     repository: PlopRepository,
     snackbarHostState: SnackbarHostState,
     onOpenFile: (FileViewerTarget) -> Unit,
+    onConnectAgent: () -> Unit = {},
 ) {
     val drops by repository.drops.collectAsState()
     val scope = rememberCoroutineScope()
@@ -146,10 +147,60 @@ fun DropsScreen(
 
         if (filtered.isEmpty()) {
             item {
-                EmptyPondCard(
-                    title = if (stateFilter == "new") "Nothing waiting on the shelf" else "No matching drops",
-                    subtitle = "Agent-created reports, CSVs, PDFs, and summaries land here for you to open, keep, or delete.",
-                )
+                when {
+                    drops.isEmpty() -> EmptyPondCard(
+                        title = "No documents from agents yet",
+                        subtitle = "Finished files left by your agents land here.",
+                        action = {
+                            Button(
+                                onClick = onConnectAgent,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = PondColors.Matcha),
+                            ) {
+                                Text("Connect an agent")
+                            }
+                        },
+                    )
+                    sourceFilter != "all" || search.isNotBlank() -> EmptyPondCard(
+                        title = "No matching documents",
+                        subtitle = "No documents match your filters.",
+                        action = {
+                            OutlinedButton(
+                                onClick = {
+                                    sourceFilter = "all"
+                                    search = ""
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                            ) {
+                                Text("Clear filters")
+                            }
+                        },
+                    )
+                    stateFilter == "new" -> EmptyPondCard(
+                        title = "No new documents",
+                        subtitle = "Everything has been picked up and kept.",
+                        action = {
+                            OutlinedButton(
+                                onClick = { stateFilter = "kept" },
+                                shape = RoundedCornerShape(12.dp),
+                            ) {
+                                Text("Show Kept")
+                            }
+                        },
+                    )
+                    else -> EmptyPondCard(
+                        title = "No kept documents yet",
+                        subtitle = "Pick up a document from New to keep it here.",
+                        action = {
+                            OutlinedButton(
+                                onClick = { stateFilter = "new" },
+                                shape = RoundedCornerShape(12.dp),
+                            ) {
+                                Text("Show New")
+                            }
+                        },
+                    )
+                }
             }
         }
 

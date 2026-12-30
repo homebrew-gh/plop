@@ -207,10 +207,34 @@ data class AppPreferences(
 
 @Serializable
 data class PreferencesResponse(
-    val preferences: AppPreferences = AppPreferences(),
+    val preferences: kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.JsonObject(emptyMap()),
     val version: Int = 0,
     val updated_utc: String? = null,
-)
+) {
+    fun appUrls(): Map<String, String> {
+        val raw = preferences["app_urls"] as? kotlinx.serialization.json.JsonObject ?: return emptyMap()
+        return raw.entries.mapNotNull { (k, v) ->
+            val str = (v as? JsonPrimitive)?.contentOrNull
+            if (str != null) k to str else null
+        }.toMap()
+    }
+
+    companion object {
+        fun mergeAppUrlsPreference(
+            existing: kotlinx.serialization.json.JsonObject,
+            urls: Map<String, String>,
+        ): kotlinx.serialization.json.JsonObject {
+            val urlsObj = kotlinx.serialization.json.buildJsonObject {
+                for ((k, v) in urls) {
+                    val ck = k.trim().lowercase()
+                    val cv = v.trim()
+                    if (ck.isNotEmpty() && cv.isNotEmpty()) put(ck, JsonPrimitive(cv))
+                }
+            }
+            return kotlinx.serialization.json.JsonObject(existing + ("app_urls" to urlsObj))
+        }
+    }
+}
 
 @Serializable
 data class ChangesResponse(
@@ -254,6 +278,10 @@ data class AccountState(
     val householdSlug: String = "",
     val syncCursor: String? = null,
     val appUrls: Map<String, String> = emptyMap(),
+    val setupStep: String = "",
+    val pendingAddress: String = "",
+    val previousUserId: String = "",
+    val previousUsername: String = "",
 ) {
     val signedIn: Boolean get() = !token.isNullOrBlank() && address.isNotBlank()
     val currentHousehold: Household?

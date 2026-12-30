@@ -14,8 +14,17 @@ export interface Household {
   role: 'owner' | 'contributor' | 'reader'
 }
 
+export interface OnboardingState {
+  started?: boolean
+  dismissed?: boolean
+  force_show?: boolean
+  phone_connected?: boolean
+  backup_done?: boolean
+}
+
 export interface AppPreferences {
   app_urls?: Record<string, string>
+  onboarding?: OnboardingState
   [key: string]: unknown
 }
 
